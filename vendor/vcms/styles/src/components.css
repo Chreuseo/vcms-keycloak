@@ -1,0 +1,394 @@
+/*
+* Component classes. Layout, spacing and typography are expressed with Tailwind utilities
+* in the markup; the ui-* classes below cover the components that consist of several
+* states or child elements and are repeated all over the engine and the modules.
+*/
+
+
+/*
+* Container
+*/
+.ui-container {
+	@apply mx-auto w-full max-w-7xl px-4 sm:px-6 lg:px-8;
+}
+
+
+/*
+* Icon, rendered by LibIcon::get() as an <svg> that references a symbol of icons.svg. It is as
+* large as the font and sits on the baseline like a letter; size utilities override the size.
+*/
+.ui-icon {
+	@apply inline-block size-[1em] shrink-0 align-[-0.125em];
+}
+
+
+/*
+* Button
+*/
+.ui-btn {
+	@apply inline-flex items-center justify-center gap-2 rounded-md border border-transparent px-4 py-1.5 text-center align-middle font-medium whitespace-nowrap no-underline transition-colors select-none;
+	@apply focus-visible:ring-3 focus-visible:ring-zinc-400/50 focus-visible:outline-none;
+	@apply disabled:pointer-events-none disabled:opacity-50;
+}
+
+.ui-btn.disabled,
+fieldset:disabled .ui-btn {
+	@apply pointer-events-none opacity-50;
+}
+
+.ui-btn-secondary {
+	@apply bg-secondary text-white hover:bg-zinc-700 hover:text-white;
+}
+
+.ui-btn-secondary.active {
+	@apply bg-zinc-800;
+}
+
+.ui-btn-outline-secondary {
+	@apply border-border bg-white text-body shadow-xs hover:bg-zinc-100 hover:text-body;
+}
+
+.ui-btn-outline-secondary.active {
+	@apply border-secondary bg-secondary text-white;
+}
+
+.ui-btn-sm {
+	@apply gap-1.5 px-3 py-1 text-sm;
+}
+
+
+/*
+* Card
+*/
+.ui-card {
+	@apply relative flex min-w-0 flex-col overflow-hidden rounded-xl border bg-white text-body shadow-sm wrap-break-word;
+}
+
+.ui-card-header {
+	@apply p-6;
+}
+
+.ui-card-body {
+	@apply flex flex-auto flex-col gap-4 p-6;
+}
+
+.ui-card-header + .ui-card-body {
+	@apply pt-0;
+}
+
+.ui-card-header .ui-card-title {
+	@apply font-normal;
+}
+
+/*
+* A card without frame around an image, used for photos and galleries. Images without
+* max-w-full are constrained to the card as well.
+*/
+.ui-card-img {
+	@apply w-full rounded-lg border-0 p-0 shadow-none;
+}
+
+.ui-card-img > img,
+.ui-card-img > a > img {
+	@apply mx-auto block h-auto max-w-full;
+}
+
+.ui-card-img .ui-card-body h3 {
+	@apply font-normal;
+}
+
+
+/*
+* Alert
+*/
+.ui-alert {
+	@apply relative rounded-lg border p-4;
+}
+
+.ui-alert-success {
+	@apply border-green-200 bg-green-50 text-green-900;
+}
+
+.ui-alert-info {
+	@apply border-sky-200 bg-sky-50 text-sky-900;
+}
+
+.ui-alert-danger {
+	@apply border-red-200 bg-red-50 text-red-900;
+}
+
+
+/*
+* Badge
+*/
+.ui-badge {
+	@apply inline-flex items-center rounded-md bg-secondary px-2 py-0.5 align-middle text-xs font-semibold whitespace-nowrap text-white;
+}
+
+.ui-badge:empty {
+	@apply hidden;
+}
+
+
+/*
+* Table. The cells carry the backgrounds, so that striped and hovered rows also work in
+* tables whose cells set their own background.
+*/
+.ui-table {
+	@apply w-full align-top;
+}
+
+.ui-table > :not(caption) > * > * {
+	@apply border-b bg-white p-2;
+}
+
+.ui-table > thead {
+	@apply align-bottom;
+}
+
+.ui-table > thead > * > * {
+	@apply font-medium text-muted;
+}
+
+.ui-table-sm > :not(caption) > * > * {
+	@apply p-1;
+}
+
+.ui-table-bordered > :not(caption) > * > * {
+	@apply border;
+}
+
+.ui-table-striped > tbody > tr:nth-of-type(odd) > * {
+	@apply bg-zinc-50;
+}
+
+.ui-table-hover > tbody > tr:hover > * {
+	@apply bg-zinc-100;
+}
+
+
+/*
+* Form controls
+*/
+.ui-col-form-label {
+	@apply py-[calc(--spacing(1.5)+1px)];
+}
+
+.ui-form-control,
+.ui-form-select {
+	@apply block w-full appearance-none rounded-md border bg-white px-3 py-1.5 text-body shadow-xs transition-[color,box-shadow];
+	@apply focus:border-zinc-400 focus:ring-3 focus:ring-zinc-400/30 focus:outline-none;
+	@apply disabled:cursor-not-allowed disabled:bg-zinc-100;
+}
+
+.ui-form-control::placeholder {
+	@apply text-muted;
+}
+
+.ui-form-control[type="file"]:not(:disabled):not([readonly]) {
+	@apply cursor-pointer;
+}
+
+.ui-form-control::file-selector-button {
+	@apply -my-1.5 -ml-3 me-3 border-0 border-e bg-zinc-50 px-3 py-1.5 text-body;
+}
+
+.ui-form-control:hover:not(:disabled):not([readonly])::file-selector-button {
+	@apply bg-zinc-100;
+}
+
+.ui-form-control-sm {
+	@apply px-2 py-1 text-sm;
+}
+
+.ui-form-control-plaintext {
+	@apply block w-full border-y border-transparent bg-transparent py-1.5 focus:outline-none;
+}
+
+/* WebKit misaligns the value of native date fields otherwise */
+input[type="date"].ui-form-control,
+input[type="datetime-local"].ui-form-control {
+	@apply min-h-[2.375rem] leading-normal;
+}
+
+.ui-form-control::-webkit-date-and-time-value {
+	@apply m-0 h-[1.5em] min-w-[85px];
+}
+
+.ui-form-control::-webkit-calendar-picker-indicator {
+	@apply cursor-pointer opacity-50 hover:opacity-100;
+}
+
+.ui-form-select {
+	@apply bg-size-[16px_12px] bg-position-[right_0.75rem_center] bg-no-repeat pr-9;
+	background-image: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3e%3cpath fill='none' stroke='%2371717a' stroke-linecap='round' stroke-linejoin='round' stroke-width='2' d='m2 5 6 6 6-6'/%3e%3c/svg%3e");
+}
+
+.ui-form-check {
+	@apply flex items-start gap-2;
+}
+
+.ui-form-check-input {
+	@apply mt-1 size-4 shrink-0 appearance-none rounded-sm border bg-white bg-center bg-no-repeat shadow-xs;
+	@apply focus-visible:ring-3 focus-visible:ring-zinc-400/50 focus-visible:outline-none;
+	@apply checked:border-primary checked:bg-primary disabled:cursor-not-allowed disabled:opacity-50;
+}
+
+.ui-form-check-input:checked {
+	background-image: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3e%3cpath fill='none' stroke='%23fff' stroke-linecap='round' stroke-linejoin='round' stroke-width='3' d='m6 10 3 3 6-6'/%3e%3c/svg%3e");
+}
+
+.ui-form-check-input:disabled ~ .ui-form-check-label {
+	@apply cursor-default opacity-50;
+}
+
+
+/*
+* Progress
+*/
+.ui-progress {
+	@apply flex h-4 overflow-hidden rounded-full bg-zinc-200 text-xs;
+}
+
+.ui-progress-bar {
+	@apply flex flex-col justify-center overflow-hidden bg-primary text-center whitespace-nowrap text-white transition-[width] duration-500;
+}
+
+
+/*
+* Collapse, toggled by screen.js through the data-ui-toggle="collapse" attribute
+*/
+.ui-collapse:not(.show) {
+	@apply hidden;
+}
+
+.ui-collapsing {
+	@apply h-0 overflow-hidden transition-[height] duration-300;
+}
+
+
+/*
+* Dropdown, toggled by screen.js through the data-ui-toggle="dropdown" attribute
+*/
+.ui-dropdown {
+	@apply relative;
+}
+
+.ui-dropdown-toggle {
+	@apply whitespace-nowrap;
+}
+
+.ui-dropdown-toggle::after {
+	@apply ml-1 inline-block border-x-[0.3em] border-t-[0.3em] border-b-0 border-x-transparent border-t-current align-[0.255em] content-[''];
+}
+
+.ui-dropdown-menu {
+	@apply absolute z-50 m-0 hidden min-w-40 list-none rounded-md border bg-white p-1 text-left text-body shadow-md;
+}
+
+.ui-dropdown-menu.show {
+	@apply block;
+}
+
+.ui-dropdown-item {
+	@apply block w-full rounded-sm px-2 py-1.5 text-body no-underline whitespace-nowrap hover:bg-zinc-100 hover:text-body focus:bg-zinc-100;
+}
+
+.ui-dropdown-item.active,
+.ui-dropdown-item:active {
+	@apply bg-zinc-100 font-medium;
+}
+
+
+/*
+* Modal dialog on the native dialog element, opened by gallery/modal.js. The dialog is fixed
+* in the top layer, so it scrolls itself when it is taller than the viewport; otherwise its
+* footer could end up out of reach.
+*/
+.ui-modal {
+	@apply m-2 max-h-[calc(100%-1rem)] w-auto max-w-none overflow-y-auto border-0 bg-transparent p-0 text-inherit;
+	@apply sm:mx-auto sm:my-7 sm:max-h-[calc(100%-3.5rem)] sm:w-lg;
+}
+
+.ui-modal::backdrop {
+	@apply bg-black/50;
+}
+
+.ui-modal-lg {
+	@apply lg:w-3xl;
+}
+
+.ui-modal-content {
+	@apply relative flex w-full flex-col rounded-xl border bg-white shadow-lg outline-0;
+}
+
+.ui-modal-body {
+	@apply relative flex-auto p-4;
+}
+
+.ui-modal-footer {
+	@apply flex shrink-0 flex-wrap items-center justify-end gap-2 border-t p-4;
+}
+
+
+/*
+* Carousel, switched by gallery/modal.js. The images change without sliding.
+*/
+.ui-carousel,
+.ui-carousel-inner {
+	@apply relative;
+}
+
+.ui-carousel-inner {
+	@apply w-full overflow-hidden;
+}
+
+.ui-carousel-item {
+	@apply relative hidden w-full;
+}
+
+.ui-carousel-item.active {
+	@apply block;
+}
+
+.ui-carousel-item img {
+	@apply max-h-[80vh];
+}
+
+.ui-carousel-control-prev,
+.ui-carousel-control-next {
+	@apply absolute inset-y-0 z-10 flex w-[15%] items-center justify-center border-0 bg-transparent p-0 text-white opacity-50 transition-opacity hover:opacity-90 focus:opacity-90 focus:outline-none;
+}
+
+.ui-carousel-control-prev {
+	@apply left-0;
+}
+
+.ui-carousel-control-next {
+	@apply right-0;
+}
+
+.ui-carousel-control-prev-icon,
+.ui-carousel-control-next-icon {
+	@apply inline-block size-8 bg-size-[100%_100%] bg-center bg-no-repeat;
+}
+
+.ui-carousel-control-prev-icon {
+	background-image: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='%23fff'%3e%3cpath d='M11.354 1.646a.5.5 0 0 1 0 .708L5.707 8l5.647 5.646a.5.5 0 0 1-.708.708l-6-6a.5.5 0 0 1 0-.708l6-6a.5.5 0 0 1 .708 0z'/%3e%3c/svg%3e");
+}
+
+.ui-carousel-control-next-icon {
+	background-image: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='%23fff'%3e%3cpath d='M4.646 1.646a.5.5 0 0 1 .708 0l6 6a.5.5 0 0 1 0 .708l-6 6a.5.5 0 0 1-.708-.708L10.293 8 4.646 2.354a.5.5 0 0 1 0-.708z'/%3e%3c/svg%3e");
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.ui-btn,
+	.ui-form-control,
+	.ui-form-select,
+	.ui-progress-bar,
+	.ui-collapsing,
+	.ui-carousel-control-prev,
+	.ui-carousel-control-next {
+		transition: none;
+	}
+}

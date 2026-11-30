@@ -24,24 +24,24 @@ use DateTimeZone;
 
 class LibICalendarEvent
 {
-    public $uid;
-    public $summary;
-    public $dtstart;
-    public $dtend;
-    public $description;
-    public $location;
-    public $url;
-    public $duration;
-    public $rrule;
+    public ?string $uid = null;
+    public ?string $summary = null;
+    public ?string $dtstart = null;
+    public ?string $dtend = null;
+    public ?string $description = null;
+    public ?string $location = null;
+    public ?string $url = null;
+    public ?string $duration = null;
+    public ?string $rrule = null;
 
-    public $allDay = false;
+    public bool $allDay = false;
 
-    public function setStartAndEndDateTime($startDateTime, $endDateTime)
+    public function setStartAndEndDateTime(?string $startDateTime, ?string $endDateTime): void
     {
         $startDateTime = (string) $startDateTime;
         $endDateTime = (string) $endDateTime;
 
-        if ($startDateTime != '' && $startDateTime != '0000-00-00 00:00:00') {
+        if ($startDateTime != '') {
             if ($endDateTime < $startDateTime) {
                 $endDateTime = '';
             }
@@ -53,137 +53,126 @@ class LibICalendarEvent
             $startMinute = (int) substr($startDateTime, 14, 2);
             $startSecond = (int) substr($startDateTime, 17, 2);
 
-            $endYear = (int) substr($endDateTime, 0, 4);
-            $endMonth = (int) substr($endDateTime, 5, 2);
-            $endDay = (int) substr($endDateTime, 8, 2);
             $endHour = (int) substr($endDateTime, 11, 2);
             $endMinute = (int) substr($endDateTime, 14, 2);
             $endSecond = (int) substr($endDateTime, 17, 2);
 
-
-            if ($startHour == 0 && $startMinute == 0 && $startSecond == 0) { // Start date without time?
+            if ($startHour == 0 && $startMinute == 0 && $startSecond == 0) { // A start at midnight marks an all-day event
                 $this->allDay = true;
 
-                //shortened start date
-                $this->dtstart = str_pad($startYear, 4, '0', STR_PAD_LEFT).str_pad($startMonth, 2, '0', STR_PAD_LEFT).str_pad($startDay, 2, '0', STR_PAD_LEFT);
+                $this->dtstart = str_pad((string) $startYear, 4, '0', STR_PAD_LEFT) . str_pad((string) $startMonth, 2, '0', STR_PAD_LEFT) . str_pad((string) $startDay, 2, '0', STR_PAD_LEFT);
 
-                //end date given?
-                if ($endDateTime != '' && $endDateTime != '0000-00-00 00:00:00') {
+                if ($endDateTime != '') {
                     $endDateTime = new DateTime(substr($endDateTime, 0, 10));
                     $endDateTime->modify('+1 day');
-                    //no change to UTC, as otherwise the day may be shiftet
-                    //shortened end date
+                    // The end of a date value is exclusive, hence the day after; no conversion to UTC, as it could shift the day
                     $this->dtend = $endDateTime->format('Ymd');
-                }
-                //end date not given
-                else {
-                    //whole day
+                } else {
                     $this->duration = 'P1D';
                 }
             }
-            //start date with time
+            // Start date with time
             else {
-                //complete start date
+                // Date and time in UTC
                 $startDateTime = new DateTime($startDateTime);
                 $startDateTime->setTimezone(new DateTimeZone('UTC'));
-                $this->dtstart = $startDateTime->format('Ymd').'T'.$startDateTime->format('His').'Z';
+                $this->dtstart = $startDateTime->format('Ymd') . 'T' . $startDateTime->format('His') . 'Z';
 
-                //end date given?
-                if ($endDateTime != '' && $endDateTime != '0000-00-00 00:00:00') {
-                    //end date without time
+                if ($endDateTime != '') {
+                    $endDateTime = new DateTime($endDateTime);
+
+                    // An end at midnight is an end date without time, as on the event page, and
+                    // includes that day. DTEND has to be a date-time like DTSTART (RFC 5545
+                    // chapter 3.6.1), so it becomes the following midnight.
                     if ($endHour == 0 && $endMinute == 0 && $endSecond == 0) {
-                        //shortened end date
-                        $this->dtend = str_pad($endYear, 4, '0', STR_PAD_LEFT).str_pad($endMonth, 2, '0', STR_PAD_LEFT).str_pad($endDay, 2, '0', STR_PAD_LEFT);
-                    } else {
-                        //complete end date
-                        $endDateTime = new DateTime($endDateTime);
-                        $endDateTime->setTimezone(new DateTimeZone('UTC'));
-                        $this->dtend = $endDateTime->format('Ymd').'T'.$endDateTime->format('His').'Z';
+                        $endDateTime->modify('+1 day');
                     }
-                }
-                //no end date
-                else {
-                    //duration of 2 hours
+
+                    // Date and time in UTC
+                    $endDateTime->setTimezone(new DateTimeZone('UTC'));
+                    $this->dtend = $endDateTime->format('Ymd') . 'T' . $endDateTime->format('His') . 'Z';
+                } else {
+                    // Without an end, the event is assumed to last 2 hours
                     $this->duration = 'PT2H';
                 }
             }
         }
     }
 
-    public function getEvent()
+    public function getEvent(): string
     {
-        $br = chr(13).chr(10); //define line break, RFC 5545 chapter 3.1
+        $br = chr(13) . chr(10); // CRLF, RFC 5545 chapter 3.1
 
-        $retstr = '';
+        $result = '';
 
-        $retstr .= 'BEGIN:VEVENT'.$br;
+        $result .= 'BEGIN:VEVENT' . $br;
 
         if ($this->uid) {
-            $retstr .= 'UID:'.$this->uid.$br;
+            $result .= 'UID:' . $this->uid . $br;
         }
 
         if ($this->summary) {
-            $retstr .= $this->format('SUMMARY:'.$this->summary).$br;
+            $result .= $this->format('SUMMARY:' . $this->summary) . $br;
         }
 
         $dateTime = new DateTime('now', new DateTimeZone('UTC'));
-        $retstr .= 'DTSTAMP:'.$dateTime->format('Ymd').'T'.$dateTime->format('His').'Z'.$br;
+        $result .= 'DTSTAMP:' . $dateTime->format('Ymd') . 'T' . $dateTime->format('His') . 'Z' . $br;
 
         if ($this->dtstart) {
-            $retstr .= 'DTSTART';
+            $result .= 'DTSTART';
 
-            if ($this->allDay) { //because of RFC 5545 chapter 3.8.2.4.
-                $retstr .= ';VALUE=DATE';
+            if ($this->allDay) { // Date value, RFC 5545 chapter 3.8.2.4
+                $result .= ';VALUE=DATE';
             }
 
-            $retstr .= ':'.$this->dtstart.$br;
+            $result .= ':' . $this->dtstart . $br;
         }
 
-        //either DTEND or DURATION, but not both on the same time, RFC 5545 chapter 3.6.1
+        // Either DTEND or DURATION, never both, RFC 5545 chapter 3.6.1
         if ($this->dtend) {
-            $retstr .= 'DTEND';
+            $result .= 'DTEND';
 
-            if ($this->allDay) { //because of RFC 5545 chapter 3.8.2.2.
-                $retstr .= ';VALUE=DATE';
+            if ($this->allDay) { // Date value, RFC 5545 chapter 3.8.2.2
+                $result .= ';VALUE=DATE';
             }
 
-            $retstr .= ':'.$this->dtend.$br;
+            $result .= ':' . $this->dtend . $br;
         } elseif ($this->duration) {
-            $retstr .= 'DURATION:'.$this->duration.$br;
+            $result .= 'DURATION:' . $this->duration . $br;
         }
 
         if ($this->location) {
-            $retstr .= $this->format('LOCATION:'.$this->location).$br;
+            $result .= $this->format('LOCATION:' . $this->location) . $br;
         }
 
         if ($this->description) {
-            $retstr .= $this->format('DESCRIPTION:'.$this->description).$br;
+            $result .= $this->format('DESCRIPTION:' . $this->description) . $br;
         }
 
         if ($this->url) {
-            $retstr .= $this->format('URL:'.$this->url).$br;
+            $result .= $this->format('URL:' . $this->url) . $br;
         }
 
         if ($this->rrule) {
-            $retstr .= 'RRULE:'.$this->rrule.$br;
+            $result .= 'RRULE:' . $this->rrule . $br;
         }
 
-        $retstr .= 'END:VEVENT'.$br;
-        return $retstr;
+        $result .= 'END:VEVENT' . $br;
+        return $result;
     }
 
-    public function format($string)
+    public function format(?string $string): string
     {
         // No html_entity_decode: since the switch to escaping on output, the values are
         // stored unencoded in the database. Entities would be literal user text.
         $string = (string) $string;
 
-        $string = str_replace('\\', '\\\\', $string); //RFC 5545 chapter 3.3.11
-        $string = str_replace(',', '\,', $string); //RFC 5545 chapter 3.3.11
-        $string = str_replace(';', '\;', $string); //RFC 5545 chapter 3.3.11
+        $string = str_replace('\\', '\\\\', $string); // RFC 5545 chapter 3.3.11
+        $string = str_replace(',', '\,', $string); // RFC 5545 chapter 3.3.11
+        $string = str_replace(';', '\;', $string); // RFC 5545 chapter 3.3.11
 
-        $string = str_replace([chr(13).chr(10), chr(10), chr(13)], '\n', $string); // \n is correct!
-        $string = wordwrap($string, 73, chr(13).chr(10).'  '); //RFC 5545 chapter 3.1
+        $string = str_replace([chr(13) . chr(10), chr(10), chr(13)], '\n', $string); // A literal \n, the escaped line break of RFC 5545 chapter 3.3.11
+        $string = wordwrap($string, 73, chr(13) . chr(10) . '  '); // RFC 5545 chapter 3.1
         return $string;
     }
 }

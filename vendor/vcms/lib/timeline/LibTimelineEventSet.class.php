@@ -19,23 +19,27 @@ along with VCMS. If not, see <http://www.gnu.org/licenses/>.
 
 namespace vcms\timeline;
 
+use vcms\LibValue;
+
 class LibTimelineEventSet
 {
-    public $events = [];
+    /** @var list<\vcms\timeline\LibTimelineEvent> */
+    public array $events = [];
 
-    public function addEvent($event)
+    public function addEvent(\vcms\timeline\LibTimelineEvent $event): void
     {
         $this->events[] = $event;
     }
 
-    public function sortEvents()
+    public function sortEvents(): void
     {
-        usort($this->events, function ($a, $b) {
-            return strcmp($b->datetime, $a->datetime);
+        usort($this->events, function ($a, $b): int {
+            return strcmp(LibValue::string($b->datetime), LibValue::string($a->datetime));
         });
     }
 
-    public function getEvents()
+    /** @return list<\vcms\timeline\LibTimelineEvent> */
+    public function getEvents(): array
     {
         return $this->events;
     }

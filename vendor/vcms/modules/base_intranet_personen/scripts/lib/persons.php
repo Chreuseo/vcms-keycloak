@@ -17,42 +17,44 @@ You should have received a copy of the GNU General Public License
 along with VCMS. If not, see <http://www.gnu.org/licenses/>.
 */
 
-if (!is_object($libGlobal) || !$libAuth->isLoggedin()) {
+use vcms\LibAuth;
+use vcms\LibPerson;
+use vcms\LibString;
+use vcms\LibValue;
+
+if (!defined('VCMS') || !LibAuth::isLoggedin()) {
     exit();
 }
 
-
-function printPersons($stmt)
+function printPersons(\PDOStatement $stmt): void
 {
-    global $libDb, $libPerson, $libString;
-
     $stmt->execute();
 
-    echo '<div class="card">';
-    echo '<div class="card-body">';
+    echo '<div class="ui-card">';
+    echo '<div class="ui-card-body">';
     echo '<div class="persons-grid">';
 
     while ($row = $stmt->fetch(PDO::FETCH_ASSOC)) {
         echo '<div class="persons-grid-element">';
 
         echo '<div>';
-        echo $libPerson->getSignature($row['id']);
+        echo LibPerson::getSignature(LibValue::id($row['id']));
         echo '</div>';
 
         echo '<div class="persons-grid-description">';
-        echo '<b>' .$libString->protectXSS($libPerson->formatNameString($row['anrede'], $row['titel'], $row['rang'], $row['vorname'], $row['praefix'], $row['name'], $row['suffix'], 0)). '</b><br />';
-        echo $libString->protectXSS((string) $libPerson->getChargenString($row['id'])). ' ' .$libPerson->getAssociationsString($row['id']);
+        echo '<b>' . LibString::protectXSS(LibPerson::formatNameString(LibValue::text($row['anrede']), LibValue::text($row['titel']), LibValue::text($row['rang']), LibValue::text($row['vorname']), LibValue::text($row['praefix']), LibValue::text($row['name']), LibValue::text($row['suffix']), 0)) . '</b><br />';
+        echo LibString::protectXSS((string) LibPerson::getChargenString(LibValue::id($row['id']))) . ' ' . LibPerson::getAssociationsString(LibValue::id($row['id']));
 
-        if ($row['tod_datum'] != '' && $row['tod_datum'] != '0000-00-00') {
+        if ($row['tod_datum'] != '') {
             echo '<br />';
 
-            if ($row['datum_geburtstag'] != '0000-00-00') {
+            if ($row['datum_geburtstag'] != '') {
                 echo substr((string) $row['datum_geburtstag'], 0, 4);
             }
 
-            echo ' - ' .substr((string) $row['tod_datum'], 0, 4);
+            echo ' - ' . substr((string) $row['tod_datum'], 0, 4);
         } elseif ($row['ort1'] != '') {
-            echo '<br />' .$libString->protectXSS($row['ort1']);
+            echo '<br />' . LibString::protectXSS($row['ort1']);
         }
 
         echo '</div>';

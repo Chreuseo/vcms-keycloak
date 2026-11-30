@@ -21,25 +21,25 @@ namespace vcms\menu;
 
 class LibMenuEntryLogin extends LibMenuElement
 {
-    public $nameLogout;
+    public ?string $nameLogout = null;
 
-    public function __construct($pid, $name, $nameLogout, $position)
+    public function __construct(?string $pid, ?string $name, ?string $nameLogout, int|string|null $position)
     {
         parent::__construct($pid, $name, $position, 4);
 
         $this->nameLogout = $nameLogout;
     }
 
-    public function copy()
+    public function copy(): \vcms\menu\LibMenuEntryLogin
     {
-        $menuEntry = new LibMenuEntryLogin($this->pid, $this->name, $this->nameLogout, $this->position);
-        $menuEntry->accessRestriction = $this->accessRestriction;
-        $menuEntry->type = $this->type;
-        $menuEntry->id = $this->id;
-        return $menuEntry;
+        $entry = new LibMenuEntryLogin($this->pid, $this->name, $this->nameLogout, $this->position);
+        $entry->accessRestriction = $this->accessRestriction;
+        $entry->type = $this->type;
+        $entry->id = $this->id;
+        return $entry;
     }
 
-    public function getNameLogout()
+    public function getNameLogout(): ?string
     {
         return $this->nameLogout;
     }

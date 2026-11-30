@@ -21,31 +21,32 @@ namespace vcms;
 
 class LibFilesystem
 {
-    public $baseDir;
+    private static string|false|null $baseDir = null;
 
-    public function __construct($baseDir)
+    // The installation root, three levels above vendor/vcms/lib
+    private static function getBaseDir(): string|false
     {
-        $this->baseDir = realpath($baseDir);
+        return self::$baseDir ??= realpath(__DIR__ . '/../../..');
     }
 
-    public function getAbsolutePath($relativePath)
+    public static function getAbsolutePath(?string $relativePath): string
     {
-        return $this->baseDir. '/' .$relativePath;
+        return self::getBaseDir() . '/' . $relativePath;
     }
 
-    public function deleteDirectory($relativePath)
+    public static function deleteDirectory(?string $relativePath): void
     {
-        $absolutePath = $this->getAbsolutePath($relativePath);
+        $absolutePath = self::getAbsolutePath($relativePath);
 
         if (is_dir($absolutePath)) {
             $files = array_diff(scandir($absolutePath), ['.', '..']);
 
             foreach ($files as $file) {
-                $relativeFilePath = $relativePath. '/' .$file;
-                $absoluteFilePath = $absolutePath. '/' .$file;
+                $relativeFilePath = $relativePath . '/' . $file;
+                $absoluteFilePath = $absolutePath . '/' . $file;
 
                 if (is_dir($absoluteFilePath)) {
-                    $this->deleteDirectory($relativeFilePath);
+                    self::deleteDirectory($relativeFilePath);
                 } elseif (is_file($absoluteFilePath)) {
                     unlink($absoluteFilePath);
                 }
@@ -57,10 +58,10 @@ class LibFilesystem
         }
     }
 
-    public function copyDirectory($relativeSourcePath, $relativeDestPath)
+    public static function copyDirectory(?string $relativeSourcePath, ?string $relativeDestPath): void
     {
-        $absoluteSourcePath = $this->getAbsolutePath($relativeSourcePath);
-        $absoluteDestPath = $this->getAbsolutePath($relativeDestPath);
+        $absoluteSourcePath = self::getAbsolutePath($relativeSourcePath);
+        $absoluteDestPath = self::getAbsolutePath($relativeDestPath);
 
         if (!is_dir($absoluteDestPath)) {
             mkdir($absoluteDestPath);
@@ -69,24 +70,24 @@ class LibFilesystem
         $files = array_diff(scandir($absoluteSourcePath), ['.', '..']);
 
         foreach ($files as $file) {
-            $relativeFileSourcePath = $relativeSourcePath. '/' .$file;
-            $absoluteFileSourcePath = $absoluteSourcePath. '/' .$file;
+            $relativeFileSourcePath = $relativeSourcePath . '/' . $file;
+            $absoluteFileSourcePath = $absoluteSourcePath . '/' . $file;
 
-            $relativeFileDestPath = $relativeDestPath. '/' .$file;
-            $absoluteFileDestPath = $absoluteDestPath. '/' .$file;
+            $relativeFileDestPath = $relativeDestPath . '/' . $file;
+            $absoluteFileDestPath = $absoluteDestPath . '/' . $file;
 
             if (is_dir($absoluteFileSourcePath)) {
-                $this->copyDirectory($relativeFileSourcePath, $relativeFileDestPath);
+                self::copyDirectory($relativeFileSourcePath, $relativeFileDestPath);
             } else {
                 copy($absoluteFileSourcePath, $absoluteFileDestPath);
             }
         }
     }
 
-    public function mergeDirectory($relativeSourcePath, $relativeDestPath)
+    public static function mergeDirectory(?string $relativeSourcePath, ?string $relativeDestPath): void
     {
-        $absoluteSourcePath = $this->getAbsolutePath($relativeSourcePath);
-        $absoluteDestPath = $this->getAbsolutePath($relativeDestPath);
+        $absoluteSourcePath = self::getAbsolutePath($relativeSourcePath);
+        $absoluteDestPath = self::getAbsolutePath($relativeDestPath);
 
         if (!is_dir($absoluteDestPath)) {
             mkdir($absoluteDestPath);
@@ -95,14 +96,14 @@ class LibFilesystem
         $files = array_diff(scandir($absoluteSourcePath), ['.', '..']);
 
         foreach ($files as $file) {
-            $relativeFileSourcePath = $relativeSourcePath. '/' .$file;
-            $absoluteFileSourcePath = $absoluteSourcePath. '/' .$file;
+            $relativeFileSourcePath = $relativeSourcePath . '/' . $file;
+            $absoluteFileSourcePath = $absoluteSourcePath . '/' . $file;
 
-            $relativeFileDestPath = $relativeDestPath. '/' .$file;
-            $absoluteFileDestPath = $absoluteDestPath. '/' .$file;
+            $relativeFileDestPath = $relativeDestPath . '/' . $file;
+            $absoluteFileDestPath = $absoluteDestPath . '/' . $file;
 
             if (is_dir($absoluteFileSourcePath)) {
-                $this->mergeDirectory($relativeFileSourcePath, $relativeFileDestPath);
+                self::mergeDirectory($relativeFileSourcePath, $relativeFileDestPath);
             } elseif (!file_exists($absoluteFileDestPath)) {
                 copy($absoluteFileSourcePath, $absoluteFileDestPath);
             }

@@ -19,15 +19,22 @@ along with VCMS. If not, see <http://www.gnu.org/licenses/>.
 
 namespace vcms\filesystem;
 
+use vcms\LibValue;
+
 class FolderElement
 {
+    /** @var ?string */
     public $name;
+    /** @var \vcms\filesystem\Folder|string|null */
     public $nestingFolder;
+    /** @var ?string */
     public $owningOffice;
+    /** @var int|string|null */
     public $type;
+    /** @var ?string */
     public $fileSystemFileName;
 
-    public function __construct($nestingFolder, $name, $fileSystemFileName)
+    public function __construct(\vcms\filesystem\Folder|string|null $nestingFolder, ?string $name, ?string $fileSystemFileName)
     {
         $this->name = $name;
         $this->fileSystemFileName = $fileSystemFileName;
@@ -38,61 +45,72 @@ class FolderElement
         }
     }
 
+    /** @return string */
     public function getFileSystemPath()
     {
         if (is_object($this->nestingFolder)) {
-            return $this->nestingFolder->getFileSystemPath(). '/' .$this->fileSystemFileName;
+            return $this->nestingFolder->getFileSystemPath() . '/' . $this->fileSystemFileName;
         } else {
-            return $this->fileSystemFileName;
+            return (string) $this->fileSystemFileName;
         }
     }
 
+    /** @return string */
     public function getHash()
     {
         return sha1($this->getFileSystemPath());
     }
 
-    public function getFileMetaInfos($fileSystemFileName)
+    /** @return array{readgroups: list<string>, name: string} */
+    public function getFileMetaInfos(?string $filename)
     {
-        $retArray = [];
+        $result = [];
 
-        $parts = explode('-', $fileSystemFileName);
+        $parts = explode('-', (string) $filename);
 
-        //group prefix
+        // File names have the form <group codes>-<name>, e.g. BP-Protokoll.pdf
         if (count($parts) > 1) {
             $groupPrefix = $parts[0];
         } else {
             $groupPrefix = '';
         }
 
-        $retArray['readgroups'] = [];
+        $result['readgroups'] = [];
 
         for ($i = 0; $i < strlen($groupPrefix); $i++) {
             $group = $groupPrefix[$i];
-            $retArray['readgroups'][] = $group;
+            $result['readgroups'][] = $group;
         }
 
-        sort($retArray['readgroups']);
+        sort($result['readgroups']);
 
-        //filename
-        $fileNameParts = [];
+        $filenameParts = [];
 
         for ($i = 1; $i < count($parts); $i++) {
-            $fileNameParts[] = $parts[$i];
+            $filenameParts[] = $parts[$i];
         }
 
-        $retArray['name'] = implode('-', $fileNameParts);
+        $result['name'] = implode('-', $filenameParts);
 
-        return $retArray;
+        return $result;
     }
 
-    public function getMetaFileSystemName($name, $groupArray)
+    /**
+     * @return string
+     * @param array<mixed>|null $groups
+     */
+    public function getMetaFileSystemName(?string $name, ?array $groups)
     {
-        $securityPrefix = implode('', array_unique($groupArray));
+        // Group codes are single letters; anything else could inject path segments
+        $validGroups = array_filter(array_map([LibValue::class, 'string'], $groups ?? []), function ($group) {
+            return preg_match('/^[A-Z]$/', $group) === 1;
+        });
 
-        $stringArray = [];
-        $stringArray[] = $securityPrefix;
-        $stringArray[] = $name;
-        return implode('-', $stringArray);
+        $prefix = implode('', array_unique($validGroups));
+
+        $parts = [];
+        $parts[] = $prefix;
+        $parts[] = $name;
+        return implode('-', $parts);
     }
 }

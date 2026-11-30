@@ -17,87 +17,26 @@ You should have received a copy of the GNU General Public License
 along with VCMS. If not, see <http://www.gnu.org/licenses/>.
 */
 
-if (!is_object($libGlobal)) {
-    exit();
+use vcms\LibDb;
+use vcms\LibMessages;
+use vcms\LibSchema;
+
+// An engine before 15.12 includes this script while it still has its old classes loaded and
+// without VCMS; the new engine runs it again on its first request
+if (!defined('VCMS')) {
+    return;
 }
 
+// LibSchema comes with engine 15.43. With an older engine these migrations run after the engine
+// update, which runs the update scripts of all modules again
+if (class_exists(LibSchema::class)) {
+    LibSchema::makeDateColumnNullable('mod_internethome_nachricht', 'startdatum', 'datetime');
+    LibSchema::makeDateColumnNullable('mod_internethome_nachricht', 'verfallsdatum', 'datetime');
 
-if (!function_exists('vcmsMakeDateColumnNullable')) {
-    /**
-    * Makes a date or datetime column nullable without a default and converts
-    * existing zero dates to NULL. Can be run any number of times.
-    */
-    function vcmsMakeDateColumnNullable($table, $column, $type)
-    {
-        global $libDb, $libGlobal;
-
-        $definition = vcmsGetColumnDefinition($table, $column);
-
-        if ($definition === null) {
-            return;
-        }
-
-        // Relax sql_mode so that existing zero dates survive the table copy
-        $previousSqlMode = null;
-        $stmt = $libDb->query('SELECT @@SESSION.sql_mode AS sql_mode');
-
-        if ($stmt !== false) {
-            $row = $stmt->fetch(PDO::FETCH_ASSOC);
-            $previousSqlMode = $row['sql_mode'];
-
-            $stmt = $libDb->prepare('SET SESSION sql_mode = :sql_mode');
-            $stmt->bindValue(':sql_mode', 'ALLOW_INVALID_DATES');
-            $stmt->execute();
-        }
-
-        if ($definition['Null'] != 'YES' || $definition['Default'] !== null) {
-            $libGlobal->notificationTexts[] = 'Aktualisiere Spalte ' .$table. '.' .$column;
-            $libDb->query('ALTER TABLE ' .$table. ' MODIFY ' .$column. ' ' .$type. ' NULL DEFAULT NULL');
-        }
-
-        // Convert zero dates to NULL; the comparison avoids the zero literal
-        $libDb->query('UPDATE ' .$table. ' SET ' .$column. ' = NULL WHERE ' .$column. " < '1000-01-01'");
-
-        if ($previousSqlMode !== null) {
-            $stmt = $libDb->prepare('SET SESSION sql_mode = :sql_mode');
-            $stmt->bindValue(':sql_mode', $previousSqlMode);
-            $stmt->execute();
-        }
-
-        // Check the result, as PDO runs in ERRMODE_SILENT and errors would otherwise stay invisible
-        $definition = vcmsGetColumnDefinition($table, $column);
-
-        if ($definition !== null && $definition['Null'] != 'YES') {
-            $libGlobal->errorTexts[] = 'Spalte ' .$table. '.' .$column. ' konnte nicht auf NULL umgestellt werden.';
-        }
-    }
-
-    /**
-    * Returns the definition of a column (Field, Type, Null, Key, Default, Extra)
-    * or null if the table or the column does not exist.
-    */
-    function vcmsGetColumnDefinition($table, $column)
-    {
-        global $libDb;
-
-        $stmt = $libDb->prepare('SHOW COLUMNS FROM ' .$table);
-
-        if ($stmt === false || !$stmt->execute()) {
-            return null;
-        }
-
-        $result = null;
-
-        while ($row = $stmt->fetch(PDO::FETCH_ASSOC)) {
-            if ($row['Field'] == $column) {
-                $result = $row;
-            }
-        }
-
-        return $result;
+    // The Facebook event integration has been removed from the engine in version 15.24. An older
+    // engine still reads the column, otherwise the update script of the engine drops it.
+    if (LibSchema::getColumn('base_veranstaltung', 'fb_eventid') !== null) {
+        LibMessages::addNotification('Aktualisiere Tabelle base_veranstaltung');
+        LibDb::query('ALTER TABLE base_veranstaltung DROP COLUMN fb_eventid');
     }
 }
-
-
-vcmsMakeDateColumnNullable('mod_internethome_nachricht', 'startdatum', 'datetime');
-vcmsMakeDateColumnNullable('mod_internethome_nachricht', 'verfallsdatum', 'datetime');

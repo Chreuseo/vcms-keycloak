@@ -21,18 +21,21 @@ namespace vcms\module;
 
 class LibRestrictableElement
 {
+    /** @var ?\vcms\module\LibAccessRestriction */
     public $accessRestriction;
 
-    public function __construct($accessRestriction)
+    public function __construct(?\vcms\module\LibAccessRestriction $restriction)
     {
-        $this->accessRestriction = $accessRestriction;
+        $this->accessRestriction = $restriction;
     }
 
+    /** @return \vcms\module\LibAccessRestriction|null */
     public function getAccessRestriction()
     {
         return $this->accessRestriction;
     }
 
+    /** @return bool */
     public function hasAccessRestriction()
     {
         if (is_object($this->accessRestriction)) {

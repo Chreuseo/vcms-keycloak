@@ -3,8 +3,7 @@
 }
 
 .person-signature-box .img-box {
-	background-color: white;
-	border: 1px solid #333;
+	@apply overflow-hidden rounded-lg border bg-white;
 }
 
 .person-signature-box .person-activity-box {
@@ -26,7 +25,7 @@
 	background-color: white;
 }
 
-/* img-fluid has no display: block, unlike the img-responsive of Bootstrap 3 */
+/* Block images leave no line-height gap below them */
 .person-img-xs,
 .person-img-md,
 .person-img-lg,
@@ -38,36 +37,41 @@
 	height: 40px;
 }
 
+/*
+* Photos in the lists have the same height whatever the format of the uploaded file: they
+* are cropped to portrait format, keeping the upper part with the face.
+*/
 .person-img-md {
-	width: 100%;
+	@apply aspect-3/4 w-full object-cover object-top;
 }
 
 .person-img-lg {
-	width: 100%;
+	@apply w-full rounded-lg;
 }
 
 .person-img-dummy {
-	padding-top: 133%;
+	@apply aspect-3/4;
 }
 
 .persons-grid {
 	display: grid;
 	grid-template-columns: repeat(1, 1fr);
+	row-gap: 1rem;
 }
 
-@media (min-width: 576px) {
+@variant sm {
 	.persons-grid {
 		grid-template-columns: repeat(2, 1fr);
 	}
 }
 
-@media (min-width: 768px) {
+@variant md {
 	.persons-grid {
 		grid-template-columns: repeat(3, 1fr);
 	}
 }
 
-@media (min-width: 992px) {
+@variant lg {
 	.persons-grid {
 		grid-template-columns: repeat(4, 1fr);
 	}

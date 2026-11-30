@@ -21,31 +21,31 @@ namespace vcms;
 
 class LibImage
 {
-    public $galleryImageWidth = 1280;
-    public $galleryImageHeight = 960;
+    private const GALLERY_IMAGE_WIDTH = 1280;
+    private const GALLERY_IMAGE_HEIGHT = 960;
 
-    public $personPhotoWidth = 480;
-    public $personPhotoHeight = 640;
+    private const PERSON_PHOTO_WIDTH = 480;
+    private const PERSON_PHOTO_HEIGHT = 640;
 
-    public $homeImageWidth = 1280;
-    public $homeImageHeight = 960;
+    private const HOME_IMAGE_WIDTH = 1280;
+    private const HOME_IMAGE_HEIGHT = 960;
 
-    public $semesterCoverWidth = 1440;
-    public $semesterCoverHeight = 1080;
+    private const SEMESTER_COVER_WIDTH = 1440;
+    private const SEMESTER_COVER_HEIGHT = 1080;
 
-    public $GDlib_colorBits = 5;
+    private const GDLIB_COLOR_BITS = 5;
 
-    //Checks--------------------------------------------------------------------
+    // Checks--------------------------------------------------------------------
 
-    public function GDlib_isAvailable()
+    public static function GDlib_isAvailable(): bool
     {
         return function_exists('gd_info');
     }
 
-    public function GDlib_imageIsTooBig($width, $height)
+    public static function GDlib_imageIsTooBig(int $width, int $height): bool
     {
         $memLimitMByte = (int) substr(ini_get('memory_limit'), 0, -1);
-        $memRequiredByte = $width * $height * $this->GDlib_colorBits;
+        $memRequiredByte = $width * $height * self::GDLIB_COLOR_BITS;
 
         if ($memRequiredByte > ($memLimitMByte * 1000000)) {
             return true;
@@ -54,13 +54,13 @@ class LibImage
         return false;
     }
 
-    public function GDLib_maxMegaPixels()
+    public static function GDLib_maxMegaPixels(): int|float
     {
         $memLimitMByte = (int) substr(ini_get('memory_limit'), 0, -1);
-        return $memLimitMByte / $this->GDlib_colorBits;
+        return $memLimitMByte / self::GDLIB_COLOR_BITS;
     }
 
-    public function imageRatioIsOk($oldWidth, $oldHeight, $newWidth, $newHeight)
+    public static function imageRatioIsOk(int $oldWidth, int $oldHeight, int $newWidth, int $newHeight): bool
     {
         $ratioOld = $oldWidth / $oldHeight;
         $ratioNew = $newWidth / $newHeight;
@@ -72,168 +72,175 @@ class LibImage
         return false;
     }
 
-    public function determineImageLib()
+    public static function determineImageLib(): int|string
     {
-        global $libGenericStorage;
-
-        $method = $libGenericStorage->loadValue('base_core', 'image_lib');
+        $method = LibGenericStorage::loadValue('base_core', 'image_lib');
 
         if ($method == 1 || $method == 2) {
-            return $method;
+            return (int) $method;
         }
 
         return 1;
     }
 
-    public function checkDirectoryEscape($path)
+    public static function checkDirectoryEscape(?string $path): bool
     {
-        //parameter check
-        return preg_match('/\.\./', $path);
+        return preg_match('/\.\./', (string) $path) === 1;
     }
 
-    //Resize--------------------------------------------------------------------
+    // Resize--------------------------------------------------------------------
 
-    public function resizeImage($imagePath, $newWidth, $newHeight)
+    public static function resizeImage(string $path, int $newWidth, int $newHeight): ?int
     {
-        //parameter check
-        if ($this->checkDirectoryEscape($imagePath)) {
-            return;
+        if (self::checkDirectoryEscape($path)) {
+            return null;
         }
 
-        $imageInfoArray = getimagesize($imagePath);
+        $info = getimagesize($path);
 
-        if (!is_array($imageInfoArray)) {
-            return;
+        if (!is_array($info)) {
+            return null;
         }
 
-        $imageWidth = $imageInfoArray[0];
-        $imageHeight = $imageInfoArray[1];
+        $width = $info[0];
+        $height = $info[1];
 
-        if ($this->imageRatioIsOk($imageWidth, $imageHeight, $newWidth, $newHeight)) {
-            switch ($this->determineImageLib()) {
+        if (self::imageRatioIsOk($width, $height, $newWidth, $newHeight)) {
+            switch (self::determineImageLib()) {
                 case 1:
-                    $this->resizeImage_GDlib($imagePath, $newWidth, $newHeight);
+                    self::resizeImage_GDlib($path, $newWidth, $newHeight);
                     break;
                 case 2:
-                    $this->resizeImage_ImageMagick($imagePath, $newWidth, $newHeight);
+                    self::resizeImage_ImageMagick($path, $newWidth, $newHeight);
                     break;
             }
         } else {
             return -1;
         }
+
+        return null;
     }
 
-    public function resizeImage_GDlib($imagePath, $newWidth, $newHeight)
+    public static function resizeImage_GDlib(string $path, int $newWidth, int $newHeight): void
     {
-        global $libGlobal;
-
-        //parameter check
-        if ($this->checkDirectoryEscape($imagePath)) {
+        if (self::checkDirectoryEscape($path)) {
             return;
         }
 
-        //$libGlobal->notificationTexts[] = 'Modifying photo with GDLib.';
+        // LibMessages::addNotification('Modifying photo with GDLib.');
 
-        $imageInfoArray = getimagesize($imagePath);
+        $info = getimagesize($path);
 
-        if (!is_array($imageInfoArray)) {
+        if (!is_array($info)) {
             return;
         }
 
-        $imageWidth = $imageInfoArray[0];
-        $imageHeight = $imageInfoArray[1];
+        $width = $info[0];
+        $height = $info[1];
 
-        // resample
+        if ($newWidth < 1 || $newHeight < 1) {
+            return;
+        }
+
+        $image = imagecreatefromjpeg($path);
+
+        if ($image === false) {
+            return;
+        }
+
         $newImage = imagecreatetruecolor($newWidth, $newHeight);
-        $image = imagecreatefromjpeg($imagePath);
-        imagecopyresampled($newImage, $image, 0, 0, 0, 0, $newWidth, $newHeight, $imageWidth, $imageHeight);
+        imagecopyresampled($newImage, $image, 0, 0, 0, 0, $newWidth, $newHeight, $width, $height);
 
-        // output
-        imagejpeg($newImage, $imagePath, 80);
+        imagejpeg($newImage, $path, 80);
     }
 
-    public function resizeImage_ImageMagick($imagePath, $newWidth, $newHeight)
+    public static function resizeImage_ImageMagick(string $path, int $newWidth, int $newHeight): void
     {
-        global $libGlobal;
-
-        //parameter check
-        if ($this->checkDirectoryEscape($imagePath)) {
+        if (self::checkDirectoryEscape($path)) {
             return;
         }
 
-        //$libGlobal->notificationTexts[] = 'Modifying photo with ImageMagick.';
-        system('convert -strip -geometry ' .escapeshellarg($newWidth). 'x' .escapeshellarg($newHeight). " -quality 75 '".escapeshellarg($imagePath)."' '".escapeshellarg($imagePath)."'");
+        // LibMessages::addNotification('Modifying photo with ImageMagick.');
+        system('convert -strip -geometry ' . escapeshellarg($newWidth . 'x' . $newHeight) . ' -quality 75 ' . escapeshellarg($path) . ' ' . escapeshellarg($path));
     }
 
+    // Rotation------------------------------------------------------------------
 
-    //Rotation------------------------------------------------------------------
-
-    public function rotateImage($imagePath, $degree)
+    public static function rotateImage(string $path, int $degree): void
     {
-        //parameter check
-        if ($this->checkDirectoryEscape($imagePath)) {
+        if (self::checkDirectoryEscape($path)) {
             return;
         }
 
-        switch ($this->determineImageLib()) {
-            case 1: $this->rotateImage_GDlib($imagePath, $degree); break;
-            case 2: $this->rotateImage_ImageMagick($imagePath, $degree); break;
+        switch (self::determineImageLib()) {
+            case 1: self::rotateImage_GDlib($path, $degree); break;
+            case 2: self::rotateImage_ImageMagick($path, $degree); break;
         }
     }
 
-    public function rotateImage_GDlib($imagePath, $degree)
+    public static function rotateImage_GDlib(string $path, int $degree): void
     {
-        global $libGlobal;
-
-        //parameter check
-        if ($this->checkDirectoryEscape($imagePath)) {
+        if (self::checkDirectoryEscape($path)) {
             return;
         }
 
-        //$libGlobal->notificationTexts[] = 'Rotating photo with GDLib.';
+        // LibMessages::addNotification('Rotating photo with GDLib.');
 
-        $imageInfoArray = getimagesize($imagePath);
+        $info = getimagesize($path);
 
-        if (!is_array($imageInfoArray)) {
+        if (!is_array($info)) {
             return;
         }
 
-        $image = imagecreatefromjpeg($imagePath);
-        $imageWidth = $imageInfoArray[0];
-        $imageHeight = $imageInfoArray[1];
+        $image = imagecreatefromjpeg($path);
+        $width = $info[0];
+        $height = $info[1];
+
+        if ($image === false || $width < 1 || $height < 1) {
+            return;
+        }
 
         if ($degree == 90 || $degree == 270) {
-            $newWidth = $imageHeight;
-            $newHeight = $imageWidth;
+            $newWidth = $height;
+            $newHeight = $width;
         } else {
-            $newWidth = $imageWidth;
-            $newHeight = $imageHeight;
+            $newWidth = $width;
+            $newHeight = $height;
         }
 
         $newImage = imagecreatetruecolor($newWidth, $newHeight);
 
         switch ($degree) {
             case 90:
-                for ($x = 0; $x < ($imageWidth); $x++) {
-                    for ($y = 0; $y < ($imageHeight); $y++) {
+                for ($x = 0; $x < ($width); $x++) {
+                    for ($y = 0; $y < ($height); $y++) {
                         $color = imagecolorat($image, $x, $y);
-                        imagesetpixel($newImage, $newWidth - $y - 1, $x, $color);
+
+                        if ($color !== false) {
+                            imagesetpixel($newImage, $newWidth - $y - 1, $x, $color);
+                        }
                     }
                 }
                 break;
             case 270:
-                for ($x = 0; $x < ($imageWidth); $x++) {
-                    for ($y = 0; $y < ($imageHeight); $y++) {
+                for ($x = 0; $x < ($width); $x++) {
+                    for ($y = 0; $y < ($height); $y++) {
                         $color = imagecolorat($image, $x, $y);
-                        imagesetpixel($newImage, $y, $newHeight - $x - 1, $color);
+
+                        if ($color !== false) {
+                            imagesetpixel($newImage, $y, $newHeight - $x - 1, $color);
+                        }
                     }
                 }
                 break;
             case 180:
-                for ($x = 0; $x < ($imageWidth); $x++) {
-                    for ($y = 0; $y < ($imageHeight); $y++) {
+                for ($x = 0; $x < ($width); $x++) {
+                    for ($y = 0; $y < ($height); $y++) {
                         $color = imagecolorat($image, $x, $y);
-                        imagesetpixel($newImage, $newWidth - $x - 1, $newHeight - $y - 1, $color);
+
+                        if ($color !== false) {
+                            imagesetpixel($newImage, $newWidth - $x - 1, $newHeight - $y - 1, $color);
+                        }
                     }
                 }
                 break;
@@ -241,262 +248,275 @@ class LibImage
                 $newImage = $image;
         }
 
-        imagejpeg($newImage, $imagePath, 80);
+        imagejpeg($newImage, $path, 80);
     }
 
-    public function rotateImage_ImageMagick($imagePath, $degree)
+    public static function rotateImage_ImageMagick(string $path, int $degree): void
     {
-        global $libGlobal;
-
-        //parameter check
-        if ($this->checkDirectoryEscape($imagePath)) {
+        if (self::checkDirectoryEscape($path)) {
             return;
         }
 
-        //$libGlobal->notificationTexts[] = 'Rotating photo with ImageMagick.';
-        system('convert -strip -rotate ' .escapeshellarg($degree). " '".escapeshellarg($imagePath)."' '".escapeshellarg($imagePath)."'");
+        // LibMessages::addNotification('Rotating photo with ImageMagick.');
+        system('convert -strip -rotate ' . escapeshellarg((string) $degree) . ' ' . escapeshellarg($path) . ' ' . escapeshellarg($path));
     }
 
-    //Image Upload------------------------------------------------------------------
+    // Image Upload------------------------------------------------------------------
 
-    public function saveImageByFilesArray($tmpFileVarName, $targetDirectory, $targetFilename, $maxWidth, $maxHeight, $copy = false)
+    public static function saveImageByFilesArray(?string $field, ?string $targetDirectory, ?string $targetFilename, int $maxWidth, int $maxHeight, ?bool $copy = false): void
     {
-        global $libGlobal;
-
-        //parameter check
-        if ($tmpFileVarName == '') {
+        if ($field == '') {
             return;
         }
 
-        //no file uploaded?
-        if (!isset($_FILES[$tmpFileVarName]) || !isset($_FILES[$tmpFileVarName]['tmp_name']) ||
-                $_FILES[$tmpFileVarName]['tmp_name'] == '') {
+        $file = LibValue::array($_FILES[$field] ?? null);
+
+        if (!isset($file['tmp_name']) || $file['tmp_name'] == '') {
             return;
         }
 
-        $tmpFilename = $_FILES[$tmpFileVarName]['tmp_name'];
-        $this->saveImage($tmpFilename, $targetDirectory, $targetFilename, $maxWidth, $maxHeight, $copy);
+        $tmpFilename = $file['tmp_name'];
+        self::saveImage(LibValue::text($tmpFilename), $targetDirectory, $targetFilename, $maxWidth, $maxHeight, $copy);
     }
 
-    public function saveImage($tmpFilename, $targetDirectory, $targetFilename, $maxWidth, $maxHeight, $copy = false)
+    public static function saveImage(?string $tmpFilename, ?string $targetDirectory, ?string $targetFilename, int $maxWidth, int $maxHeight, ?bool $copy = false): void
     {
-        global $libGlobal;
-
-        //parameter check
-        if ($tmpFilename == '' ||
-                $targetDirectory == '' || $this->checkDirectoryEscape($targetDirectory) ||
-                $targetFilename == '' || $this->checkDirectoryEscape($targetFilename)) {
+        if ($tmpFilename == ''
+                || $targetDirectory == '' || self::checkDirectoryEscape($targetDirectory)
+                || $targetFilename == '' || self::checkDirectoryEscape($targetFilename)) {
+            LibMessages::addError('Das Bild konnte nicht gespeichert werden, da sein Pfad ungültig ist.');
             return;
         }
 
-        //no file uploaded?
-        if ($tmpFilename == '' || !is_file($tmpFilename)) {
+        if (!is_file($tmpFilename)) {
             return;
         }
 
-        $imageInfoArray = getimagesize($tmpFilename);
+        $info = getimagesize($tmpFilename);
 
-        //check for a readable image
-        if (!is_array($imageInfoArray)) {
-            $libGlobal->errorTexts[] = 'Das Bild konnte nicht gelesen werden.';
+        if (!is_array($info)) {
+            LibMessages::addError('Das Bild konnte nicht gelesen werden.');
             return;
         }
 
-        $imageType = $imageInfoArray[2];
-        $width = $imageInfoArray[0];
-        $height = $imageInfoArray[1];
+        $type = $info[2];
+        $width = $info[0];
+        $height = $info[1];
 
-        //check image type
-        if ($imageType != 2) { // No JPEG present?
-            $libGlobal->errorTexts[] = 'Das Bild ist kein Jpeg.';
+        if ($width < 1 || $height < 1 || $maxWidth < 1 || $maxHeight < 1) {
+            LibMessages::addError('Das Bild hat keine gültige Größe.');
             return;
         }
 
-        //does a file with this name already exist?
-        if (is_file($targetDirectory. '/' .$targetFilename)) {
-            $libGlobal->errorTexts[] = 'Unter diesem Dateinamen existiert bereits ein Bild.';
+        if ($type != 2) { // 2 is IMAGETYPE_JPEG
+            LibMessages::addError('Das Bild ist kein Jpeg.');
             return;
         }
 
-        //create dir
+        if (is_file($targetDirectory . '/' . $targetFilename)) {
+            LibMessages::addError('Unter diesem Dateinamen existiert bereits ein Bild.');
+            return;
+        }
+
         if (!is_dir($targetDirectory)) {
-            mkdir($targetDirectory, 0777, true);
+            mkdir($targetDirectory, 0o777, true);
         }
 
-        //copy or move image to destination
         if ($copy) {
-            copy($tmpFilename, $targetDirectory. '/' .$targetFilename);
+            copy($tmpFilename, $targetDirectory . '/' . $targetFilename);
         } else {
-            move_uploaded_file($tmpFilename, $targetDirectory. '/' .$targetFilename);
+            move_uploaded_file($tmpFilename, $targetDirectory . '/' . $targetFilename);
         }
 
-        //adjust width and height
+        // Fit the image into the maximum size, keeping its aspect ratio
         $widthRatio = $width / $maxWidth;
         $heightRatio = $height / $maxHeight;
 
         $ratio = $width / $height;
 
-        //landscape
+        // The width limits the size
         if ($widthRatio > $heightRatio) {
             $newWidth = $maxWidth;
-            $newHeight = round($newWidth / $ratio);
+            $newHeight = (int) round($newWidth / $ratio);
         }
-        //portrait
+        // The height limits the size
         else {
             $newHeight = $maxHeight;
-            $newWidth = round($newHeight * $ratio);
+            $newWidth = (int) round($newHeight * $ratio);
         }
 
-        $this->resizeImage($targetDirectory. '/' .$targetFilename, $newWidth, $newHeight);
+        self::resizeImage($targetDirectory . '/' . $targetFilename, $newWidth, $newHeight);
 
-        $libGlobal->notificationTexts[] = 'Das Bild wurde gespeichert.';
+        LibMessages::addNotification('Das Bild wurde gespeichert.');
     }
 
-    public function deleteImage($directory, $filename)
+    public static function deleteImage(?string $directory, ?string $filename): void
     {
-        global $libGlobal;
-
-        //parameter check
-        if ($directory == '' || $this->checkDirectoryEscape($directory) ||
-                $filename == '' || $this->checkDirectoryEscape($filename)) {
+        if ($directory == '' || self::checkDirectoryEscape($directory)
+                || $filename == '' || self::checkDirectoryEscape($filename)) {
             return;
         }
 
-        if (is_file($directory. '/' .$filename)) {
-            if (unlink($directory. '/' .$filename)) {
-                $libGlobal->notificationTexts[] = 'Das Bild wurde gelöscht.';
+        if (is_file($directory . '/' . $filename)) {
+            if (unlink($directory . '/' . $filename)) {
+                LibMessages::addNotification('Das Bild wurde gelöscht.');
             }
         }
     }
 
-    //specific functions for image types-----------------------
+    // Specific image types-----------------------
 
-    public function saveSemesterCoverByFilesArray($semesterString, $tmpFileVarName)
+    public static function saveSemesterCoverByFilesArray(?string $semester, ?string $field): void
     {
-        global $libTime;
-
-        //parameter check
-        if (!$libTime->isValidSemesterString($semesterString)) {
+        if (!LibTime::isValidSemesterString($semester)) {
             return;
         }
 
-        $semesterCoverFilename = strtolower($semesterString). '.jpg';
+        $filename = strtolower($semester) . '.jpg';
 
-        //delete old image
-        $this->deleteSemesterCover($semesterString);
+        self::deleteSemesterCover($semester);
 
-        $this->saveImageByFilesArray($tmpFileVarName, 'custom/semestercover', $semesterCoverFilename, $this->semesterCoverWidth, $this->semesterCoverHeight);
+        self::saveImageByFilesArray($field, 'custom/semestercover', $filename, self::SEMESTER_COVER_WIDTH, self::SEMESTER_COVER_HEIGHT);
     }
 
-    public function deleteSemesterCover($semesterString)
+    public static function deleteSemesterCover(?string $semester): void
     {
-        global $libTime;
-
-        //parameter check
-        if (!$libTime->isValidSemesterString($semesterString)) {
+        if (!LibTime::isValidSemesterString($semester)) {
             return;
         }
 
-        $semesterCoverFilename = strtolower($semesterString). '.jpg';
-        $this->deleteImage('custom/semestercover', $semesterCoverFilename);
+        $filename = strtolower($semester) . '.jpg';
+        self::deleteImage('custom/semestercover', $filename);
     }
 
-    public function savePersonPhotoByFilesArray($personId, $tmpFileVarName)
+    public static function savePersonPhotoByFilesArray(int|string|null $id, ?string $field): void
     {
-        //parameter check
-        if (!is_numeric($personId) || !preg_match('/^[0-9]+$/', $personId)) {
+        if (!LibString::isDigits($id)) {
             return;
         }
 
-        $personPhotoFilename = $personId. '.jpg';
+        $filename = $id . '.jpg';
 
-        //delete old image
-        $this->deletePersonPhoto($personId);
+        self::deletePersonPhoto($id);
 
-        $this->saveImageByFilesArray($tmpFileVarName, 'custom/intranet/mitgliederfotos', $personPhotoFilename, $this->personPhotoWidth, $this->personPhotoHeight);
+        self::saveImageByFilesArray($field, 'custom/intranet/mitgliederfotos', $filename, self::PERSON_PHOTO_WIDTH, self::PERSON_PHOTO_HEIGHT);
     }
 
-    public function deletePersonPhoto($personId)
+    public static function deletePersonPhoto(int|string|null $id): void
     {
-        //parameter check
-        if (!is_numeric($personId) || !preg_match('/^[0-9]+$/', $personId)) {
+        if (!LibString::isDigits($id)) {
             return;
         }
 
-        $personPhotoFilename = $personId.'.jpg';
-        $this->deleteImage('custom/intranet/mitgliederfotos', $personPhotoFilename);
+        $filename = $id . '.jpg';
+        self::deleteImage('custom/intranet/mitgliederfotos', $filename);
     }
 
-    public function saveHomeImageByFilesArray($announcementId, $tmpFileVarName)
+    public static function saveHomeImageByFilesArray(int|string|null $id, ?string $field): void
     {
-        //parameter check
-        if (!is_numeric($announcementId) || !preg_match('/^[0-9]+$/', $announcementId)) {
+        if (!LibString::isDigits($id)) {
             return;
         }
 
-        $announcementPhotoFilename = $announcementId. '.jpg';
+        $filename = $id . '.jpg';
 
-        //delete old image
-        $this->deleteHomeImage($announcementId);
+        self::deleteHomeImage($id);
 
-        $this->saveImageByFilesArray($tmpFileVarName, 'modules/mod_internet_home/custom/img', $announcementPhotoFilename, $this->homeImageWidth, $this->homeImageHeight);
+        self::saveImageByFilesArray($field, 'modules/mod_internet_home/custom/img', $filename, self::HOME_IMAGE_WIDTH, self::HOME_IMAGE_HEIGHT);
     }
 
-    public function deleteHomeImage($announcementId)
+    public static function deleteHomeImage(int|string|null $id): void
     {
-        //parameter check
-        if (!is_numeric($announcementId) || !preg_match('/^[0-9]+$/', $announcementId)) {
+        if (!LibString::isDigits($id)) {
             return;
         }
 
-        $announcementPhotoFilename = $announcementId.'.jpg';
-        $this->deleteImage('modules/mod_internet_home/custom/img', $announcementPhotoFilename);
+        $filename = $id . '.jpg';
+        self::deleteImage('modules/mod_internet_home/custom/img', $filename);
     }
 
-
-    public function saveEventPhotoByFilesArray($eventId, $tmpFileVarName)
+    public static function saveEventPhotoByFilesArray(int|string|null $id, ?string $field): void
     {
-        //parameter check
-        if (!is_numeric($eventId) || !preg_match('/^[0-9]+$/', $eventId) ||
-                $tmpFileVarName == '' || !isset($_FILES[$tmpFileVarName]['name']) ||
-                substr((string) $_FILES[$tmpFileVarName]['name'], 0, 1) == '.') {
+        $file = LibValue::array($_FILES[(string) $field] ?? null);
+
+        if (!LibString::isDigits($id)
+                || $field == '' || !isset($file['name'])
+                || substr(LibValue::string($file['name']), 0, 1) == '.') {
             return;
         }
 
-        $photoFileName = preg_replace('/[^A-Za-z0-9\._]/', '', (string) $_FILES[$tmpFileVarName]['name']);
+        $filename = preg_replace('/[^A-Za-z0-9\._]/', '', LibValue::string($file['name']));
 
-        $this->saveImageByFilesArray($tmpFileVarName, 'custom/veranstaltungsfotos/' .$eventId, $photoFileName, $this->galleryImageWidth, $this->galleryImageHeight, true);
+        if (!self::hasEventPhotoExtension($filename)) {
+            return;
+        }
+
+        self::saveImageByFilesArray($field, 'custom/veranstaltungsfotos/' . $id, $filename, self::GALLERY_IMAGE_WIDTH, self::GALLERY_IMAGE_HEIGHT, true);
     }
 
-    public function saveEventPhotoByAjax($eventId, $targetFilename, $tmpFilename)
+    public static function saveEventPhotoByAjax(int|string|null $id, ?string $targetFilename, ?string $tmpFilename): void
     {
-        //parameter check
-        if (!is_numeric($eventId) || !preg_match('/^[0-9]+$/', $eventId) ||
-                $tmpFilename == '' ||
-                substr((string) $targetFilename, 0, 1) == '.') {
+        if (!LibString::isDigits($id) || $tmpFilename == '') {
+            LibMessages::addError('Das Bild konnte nicht gespeichert werden.');
             return;
         }
 
-        $photoFileName = preg_replace('/[^A-Za-z0-9\._]/', '', (string) $targetFilename);
+        $filename = self::getEventPhotoFilename($targetFilename);
 
-        $this->saveImage($tmpFilename, 'custom/veranstaltungsfotos/' .$eventId, $photoFileName, $this->galleryImageWidth, $this->galleryImageHeight, true);
+        if ($filename === null) {
+            LibMessages::addError('Der Dateiname ist ungültig. Erlaubt sind JPEG-Dateien mit Buchstaben oder Ziffern im Namen.');
+            return;
+        }
+
+        self::saveImage($tmpFilename, 'custom/veranstaltungsfotos/' . $id, $filename, self::GALLERY_IMAGE_WIDTH, self::GALLERY_IMAGE_HEIGHT, true);
     }
 
-
-    public function deleteEventPhoto($eventId, $photoFileName)
+    /*
+    * The file name of an uploaded event photo, or null if no usable name is left. Only letters,
+    * digits and underscores remain of the name, and the dots in it become one underscore each run,
+    * so that the only dot is the one of the JPEG extension: names with two dots in a row would
+    * otherwise be rejected as a directory escape, and Apache may execute a file named
+    * shell.php.jpg as PHP.
+    */
+    public static function getEventPhotoFilename(?string $name): ?string
     {
-        //parameter check
-        if (!is_numeric($eventId) || !preg_match('/^[0-9]+$/', $eventId) ||
-                preg_match('/[^A-Za-z0-9\._-]/', $photoFileName)) {
+        $info = pathinfo((string) $name);
+        $extension = $info['extension'] ?? '';
+
+        if (!self::hasEventPhotoExtension('.' . $extension)) {
+            return null;
+        }
+
+        $base = preg_replace('/\.+/', '_', $info['filename']) ?? '';
+        $base = trim(preg_replace('/[^A-Za-z0-9_]/', '', $base) ?? '', '_');
+
+        if ($base == '') {
+            return null;
+        }
+
+        return $base . '.' . $extension;
+    }
+
+    // Event photos are served from a web directory, so only JPEG extensions are accepted
+    private static function hasEventPhotoExtension(?string $filename): bool
+    {
+        $extension = strtolower(pathinfo((string) $filename, PATHINFO_EXTENSION));
+        return in_array($extension, ['jpg', 'jpeg'], true);
+    }
+
+    public static function deleteEventPhoto(int|string|null $id, ?string $filename): void
+    {
+        if (!LibString::isDigits($id) || $filename === null
+                || preg_match('/[^A-Za-z0-9\._-]/', $filename)) {
             return;
         }
 
-        $this->deleteImage('custom/veranstaltungsfotos/' .$eventId, $photoFileName);
+        self::deleteImage('custom/veranstaltungsfotos/' . $id, $filename);
 
-        $photos = array_diff(scandir('custom/veranstaltungsfotos/' .$eventId), ['.', '..']);
+        $photos = array_diff(scandir('custom/veranstaltungsfotos/' . $id), ['.', '..']);
 
         if (empty($photos)) {
-            rmdir('custom/veranstaltungsfotos/' .$eventId);
+            rmdir('custom/veranstaltungsfotos/' . $id);
         }
     }
 }

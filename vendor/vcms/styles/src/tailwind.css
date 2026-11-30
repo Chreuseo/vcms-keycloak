@@ -1,0 +1,88 @@
+/*
+* Entry point of the VCMS stylesheet. bin/build-css compiles it with the Tailwind CLI into
+* vendor/vcms/styles/vcms.css, which is committed, because installations have no build step.
+*
+* Layer order: utilities win over components. header.php imports custom/styles/screen.css
+* into the layer components after this file, so that installation styles override the
+* components by order and specificity, but not the utilities.
+*/
+@layer theme, base, components, utilities;
+
+@import "tailwindcss/theme.css" layer(theme);
+@import "tailwindcss/preflight.css" layer(base);
+@import "tailwindcss/utilities.css" layer(utilities) source(none);
+
+@import "./base.css" layer(base);
+@import "./components.css" layer(components);
+@import "../screen.css" layer(components);
+@import "../navigation/navigation.css" layer(components);
+@import "../calendar/calendar.css" layer(components);
+@import "../event/event.css" layer(components);
+@import "../image/image.css" layer(components);
+@import "../person/person.css" layer(components);
+@import "../timeline/timeline.css" layer(components);
+
+/*
+* Cross-document view transitions: navigations within the site cross-fade instead of flashing
+* white. Browsers without support navigate as before. The at-rule stays outside the layers,
+* and it is left out for visitors who prefer reduced motion. The navbar has a transition name
+* of its own in navigation.css, so that it stays in place instead of fading.
+*/
+@media (prefers-reduced-motion: no-preference) {
+	@view-transition {
+		navigation: auto;
+	}
+}
+
+/*
+* Files scanned for utility classes. Third-party code below /vendor is excluded.
+*/
+@source "../../../../index.php";
+@source "../../../../api.php";
+@source "../../../../installer.txt";
+@source "../../../../custom";
+@source "../../../../modules";
+@source "../../layout";
+@source "../../lib";
+@source "../../modules";
+@source "../../styles/*.js";
+@source "../../styles/*/*.{js,html}";
+
+/*
+* Utilities that are always available, also when no file of this repository uses them.
+* Installation-specific markup in the custom/ directories of the modules and modules of
+* third parties are not scanned, so the common layout utilities are emitted in any case.
+*/
+@source inline("{sm:,md:,lg:,xl:,2xl:,}{m,mx,my,mt,mb,ms,me,p,px,py,pt,pb,ps,pe}-{0,1,2,4,6,12}");
+@source inline("{sm:,md:,lg:,xl:,2xl:,}{m,mx,my,mt,mb,ms,me}-auto");
+@source inline("{sm:,md:,lg:,xl:,2xl:,}gap-{0,1,2,4,6,8,12}");
+@source inline("{sm:,md:,lg:,xl:,2xl:,}gap-x-{0,6}");
+@source inline("{sm:,md:,lg:,xl:,2xl:,}gap-y-{0,1,2,4,6}");
+@source inline("empty:hidden max-sm:empty:hidden");
+@source inline("{sm:,md:,lg:,xl:,2xl:,}{block,inline,inline-block,flex,inline-flex,grid,hidden}");
+@source inline("grid-cols-12");
+@source inline("{sm:,md:,lg:,xl:,2xl:,}col-span-{1,2,3,4,5,6,7,8,9,10,11,12}");
+@source inline("{sm:,md:,lg:,xl:,2xl:,}col-start-{1,2,3,4,5,6,7,8,9,10,11,12}");
+@source inline("{sm:,md:,lg:,xl:,2xl:,}text-{start,center,end}");
+@source inline("{sm:,md:,lg:,xl:,2xl:,}{flex-row,flex-col,flex-wrap,flex-nowrap,grow,shrink-0}");
+@source inline("{sm:,md:,lg:,xl:,2xl:,}items-{start,center,end,baseline,stretch}");
+@source inline("{sm:,md:,lg:,xl:,2xl:,}justify-{start,center,end,between,around}");
+@source inline("{w,h}-{auto,full} max-w-full float-{left,right,none} min-w-0 sr-only");
+@source inline("font-{light,normal,medium,semibold,bold} uppercase lowercase whitespace-nowrap");
+@source inline("text-{body,muted,dark,white,secondary,success,danger} bg-{white,transparent,secondary,success,danger}");
+@source inline("border border-0 rounded rounded-full shadow-sm overflow-hidden relative absolute");
+
+@theme static {
+	/*
+	* The breakpoints, radii and fonts are the Tailwind defaults. The semantic colours are
+	* aliases of the Tailwind palette, so that the markup can say text-muted or bg-secondary.
+	*/
+	--color-body: var(--color-zinc-900);
+	--color-muted: var(--color-zinc-500);
+	--color-border: var(--color-zinc-200);
+	--color-primary: var(--color-blue-600);
+	--color-secondary: var(--color-zinc-600);
+	--color-success: var(--color-green-600);
+	--color-danger: var(--color-red-600);
+	--color-dark: var(--color-zinc-800);
+}

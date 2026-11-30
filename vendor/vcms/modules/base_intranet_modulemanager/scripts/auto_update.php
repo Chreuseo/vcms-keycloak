@@ -17,44 +17,45 @@ You should have received a copy of the GNU General Public License
 along with VCMS. If not, see <http://www.gnu.org/licenses/>.
 */
 
-if (!is_object($libGlobal)) {
+use vcms\LibCronjobs;
+use vcms\LibDb;
+use vcms\LibGenericStorage;
+use vcms\LibRepositoryClient;
+
+if (!defined('VCMS')) {
     exit();
 }
 
-
-$libDb->connect();
-
-if ($libGenericStorage->loadValue('base_core', 'auto_update')) {
-    $stmt = $libDb->prepare('SELECT COUNT(*) AS number FROM sys_log_intranet WHERE aktion = 20 AND DATEDIFF(NOW(), datum) < 1');
+if (LibGenericStorage::loadValue('base_core', 'auto_update')) {
+    $stmt = LibDb::prepare('SELECT COUNT(*) AS number FROM sys_log_intranet WHERE aktion = 20 AND DATEDIFF(NOW(), datum) < 1');
     $stmt->execute();
-    $stmt->bindColumn('number', $numberOfAutoUpdateExecutionsToday);
-    $stmt->fetch();
+    $count = LibDb::fetchValue($stmt, 'number');
 
-    if ($numberOfAutoUpdateExecutionsToday == 0) {
-        $libDb->query('INSERT INTO sys_log_intranet (aktion, datum) VALUES (20, NOW())');
+    if ($count == 0) {
+        LibDb::query('INSERT INTO sys_log_intranet (aktion, datum) VALUES (20, NOW())');
 
         ignore_user_abort(true);
 
-        $moduleStates = $libRepositoryClient->getModuleStates();
-        $autoUpdated = false;
+        $states = LibRepositoryClient::getModuleStates();
+        $updated = false;
 
-        if (isset($moduleStates['engine']) && $moduleStates['engine']) {
-            $libRepositoryClient->updateEngine();
-            $autoUpdated = true;
+        if (isset($states['engine']) && $states['engine']) {
+            LibRepositoryClient::updateEngine();
+            $updated = true;
         }
 
-        foreach ($moduleStates as $key => $value) {
+        foreach ($states as $key => $value) {
             if ($key !== 'engine' && $value) {
-                $libRepositoryClient->installModule($key);
-                $autoUpdated = true;
+                LibRepositoryClient::installModule($key);
+                $updated = true;
             }
         }
 
-        if ($autoUpdated) {
-            $libDb->query('INSERT INTO sys_log_intranet (aktion, datum) VALUES (21, NOW())');
+        if ($updated) {
+            LibDb::query('INSERT INTO sys_log_intranet (aktion, datum) VALUES (21, NOW())');
 
-            $libRepositoryClient->resetTempDirectory();
-            $libCronjobs->executeJobs();
+            LibRepositoryClient::resetTempDirectory();
+            LibCronjobs::executeJobs();
         }
     }
 }

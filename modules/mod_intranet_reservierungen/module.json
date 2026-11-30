@@ -1,0 +1,34 @@
+{
+	"moduleName": "Reservierungen",
+	"version": 3.09,
+	"installScript": "install/install.php",
+	"updateScript": "install/update.php",
+	"pages": [
+		{
+			"pid": "intranet_reservations",
+			"file": "reservations.php",
+			"directory": "scripts",
+			"title": "Reservierungen",
+			"accessRestriction": {
+				"gruppen": ["F", "B", "P", "C", "G", "W", "Y"]
+			}
+		},
+		{
+			"pid": "intranet_reservation_book",
+			"file": "booking.php",
+			"directory": "scripts",
+			"title": "Reservierung",
+			"accessRestriction": {
+				"gruppen": ["F", "B", "P", "C", "G", "W", "Y"]
+			}
+		}
+	],
+	"menuElementsIntranet": [
+		{
+			"pid": "intranet_reservations",
+			"name": "Reservierung",
+			"type": "menu_entry",
+			"position": 4000
+		}
+	]
+}

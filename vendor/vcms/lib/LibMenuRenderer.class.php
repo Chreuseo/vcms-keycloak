@@ -21,12 +21,11 @@ namespace vcms;
 
 class LibMenuRenderer
 {
-    public $defaultIndent = '            ';
+    public string $defaultIndent = '            ';
 
-    public function printNavbar($menuInternet, $menuIntranet, $menuAdministration, $activePid, $group, $offices)
+    /** @param array<string>|null $offices */
+    public function printNavbar(\vcms\menu\LibMenu $menuInternet, \vcms\menu\LibMenu $menuIntranet, \vcms\menu\LibMenu $menuAdministration, ?string $pid, ?string $group, ?array $offices): void
     {
-        global $libGlobal;
-
         $menuInternet = $menuInternet->copy();
         $menuInternet->reduceByAccessRestriction($group, $offices);
 
@@ -36,60 +35,59 @@ class LibMenuRenderer
         $menuAdministration = $menuAdministration->copy();
         $menuAdministration->reduceByAccessRestriction($group, $offices);
 
-        $navbarClass = $this->getNavbarClass();
+        $class = $this->getNavbarClass();
 
         /*
-        * Neither fixed-top nor bg-white are used here: both are Bootstrap utilities that
-        * set their property with !important and would override the affix-top state in
-        * navigation.css and navigation_transparent.css. Position and background colour of
-        * the navbar are therefore owned by navigation.css.
+        * Position and background colour of the navbar are owned by navigation.css and not
+        * set with utilities, because utilities would override the affix-top state in
+        * navigation.css and navigation_transparent.css.
+        *
+        * The navbar starts in the state affix-top, so that it is transparent on top of a header
+        * image from the first paint on. Otherwise it would be white until screen.js, which is
+        * deferred, sets the state, and then fade out.
         */
-        echo '    <nav id="nav" class="navbar navbar-expand-md ' .$navbarClass. '">' . PHP_EOL;
-        echo '      <div class="container">' . PHP_EOL;
+        echo '    <nav id="nav" class="ui-navbar affix-top ' . $class . '">' . PHP_EOL;
+        echo '      <div class="ui-container">' . PHP_EOL;
         echo '        <div id="logo"></div>' . PHP_EOL;
-        echo $this->printNavbarCollapsed();
-        echo $this->printNavbarInternet($menuInternet, $activePid);
-        echo $this->printNavbarIntranet($menuIntranet, $menuAdministration, $activePid);
+        $this->printNavbarCollapsed();
+        $this->printNavbarInternet($menuInternet, $pid);
+        $this->printNavbarIntranet($menuIntranet, $menuAdministration, $pid);
         echo '      </div>' . PHP_EOL;
         echo '    </nav>' . PHP_EOL;
     }
 
-    public function printNavbarCollapsed()
+    public function printNavbarCollapsed(): void
     {
-        global $libGenericStorage, $libString;
+        $brand = LibGenericStorage::loadValue('base_core', 'brand');
+        $brandXs = LibGenericStorage::loadValue('base_core', 'brand_xs');
 
-        $brand = $libGenericStorage->loadValue('base_core', 'brand');
-        $brandXs = $libGenericStorage->loadValue('base_core', 'brand_xs');
-
-        echo '          <a href="index.php" class="navbar-brand d-none d-md-block">' .$libString->protectXSS((string) $brand). '</a>' . PHP_EOL;
-        echo '          <a href="index.php" class="navbar-brand d-md-none">' .$libString->protectXSS((string) $brandXs). '</a>' . PHP_EOL;
-        echo '          <button type="button" class="navbar-toggler" data-bs-toggle="collapse" data-bs-target="#navbar-internet,#navbar-intranet" aria-controls="navbar-internet navbar-intranet" aria-expanded="false" aria-label="Navigation">' . PHP_EOL;
-        echo $this->defaultIndent . '<span class="navbar-toggler-icon"></span>' . PHP_EOL;
+        echo '          <a href="index.php" class="ui-navbar-brand hidden md:block">' . LibString::protectXSS((string) $brand) . '</a>' . PHP_EOL;
+        echo '          <a href="index.php" class="ui-navbar-brand md:hidden">' . LibString::protectXSS((string) $brandXs) . '</a>' . PHP_EOL;
+        echo '          <button type="button" class="ui-navbar-toggler" data-ui-toggle="collapse" data-ui-target="#navbar-internet,#navbar-intranet" aria-controls="navbar-internet navbar-intranet" aria-expanded="false" aria-label="Navigation">' . PHP_EOL;
+        echo $this->defaultIndent . '<span class="ui-navbar-toggler-icon"></span>' . PHP_EOL;
         echo '          </button>' . PHP_EOL;
     }
 
-    public function printNavbarInternet($menuInternet, $activePid)
+    public function printNavbarInternet(\vcms\menu\LibMenu $menu, ?string $pid): void
     {
-        global $libAuth, $libPerson;
+        $folder = $menu->getRootMenuFolder();
 
-        $rootMenuFolderInternet = $menuInternet->getRootMenuFolder();
-
-        if ($rootMenuFolderInternet->hasElements()) {
-            echo '        <div id="navbar-internet" class="collapse navbar-collapse navbar-internet">' . PHP_EOL;
+        if ($folder->hasElements()) {
+            echo '        <div id="navbar-internet" class="ui-collapse ui-navbar-collapse navbar-internet">' . PHP_EOL;
 
             /*
-            * The person image below is taller than the text links beside it. navbar-nav is a
-            * flex row from the expand breakpoint upwards and Bootstrap sets no align-items on
-            * it, so the default stretch makes the shorter nav-link boxes sit at the top of the
-            * row instead of on its centre line. The breakpoint variant of the utility is
-            * needed: below 768px navbar-nav is a flex column, where align-items would centre
-            * the entries horizontally.
+            * The person image below is taller than the text links beside it. ui-navbar-nav is
+            * a flex row from the expand breakpoint upwards without align-items, so the default
+            * stretch would make the shorter nav-link boxes sit at the top of the row instead
+            * of on its centre line. The breakpoint variant of the utility is needed: below
+            * 768px ui-navbar-nav is a flex column, where align-items would centre the entries
+            * horizontally.
             */
-            echo '          <ul class="navbar-nav align-items-md-center">' . PHP_EOL;
-            echo $this->printNavbarLevel($rootMenuFolderInternet, 0, $activePid);
+            echo '          <ul class="ui-navbar-nav md:items-center">' . PHP_EOL;
+            $this->printNavbarLevel($folder, 0, $pid);
 
-            if ($libAuth->isLoggedin() && $libPerson->hasImageFile($libAuth->getId())) {
-                echo '            <li class="nav-item d-none d-lg-block ms-1">' .$libPerson->getImage($libAuth->getId(), 'xs'). '</li>' . PHP_EOL;
+            if (LibAuth::isLoggedin() && LibPerson::hasImageFile(LibAuth::getId())) {
+                echo '            <li class="hidden lg:block ps-1">' . LibPerson::getImage(LibAuth::getId(), 'xs') . '</li>' . PHP_EOL;
             }
 
             echo '          </ul>' . PHP_EOL;
@@ -97,118 +95,110 @@ class LibMenuRenderer
         }
     }
 
-    public function printNavbarIntranet($menuIntranet, $menuAdministration, $activePid)
+    public function printNavbarIntranet(\vcms\menu\LibMenu $menuIntranet, \vcms\menu\LibMenu $menuAdministration, ?string $pid): void
     {
         $rootMenuFolderIntranet = $menuIntranet->getRootMenuFolder();
         $rootMenuFolderAdministration = $menuAdministration->getRootMenuFolder();
 
         if ($rootMenuFolderIntranet->hasElements()) {
-            echo '        <div id="navbar-intranet" class="collapse navbar-collapse navbar-intranet">' . PHP_EOL;
-            echo '          <ul class="navbar-nav">' . PHP_EOL;
-            echo $this->printNavbarLevel($rootMenuFolderIntranet, 0, $activePid);
-            echo $this->printNavbarLevel($rootMenuFolderAdministration, 0, $activePid);
+            echo '        <div id="navbar-intranet" class="ui-collapse ui-navbar-collapse navbar-intranet">' . PHP_EOL;
+            echo '          <ul class="ui-navbar-nav">' . PHP_EOL;
+            $this->printNavbarLevel($rootMenuFolderIntranet, 0, $pid);
+            $this->printNavbarLevel($rootMenuFolderAdministration, 0, $pid);
             echo '          </ul>' . PHP_EOL;
             echo '        </div>' . PHP_EOL;
         }
     }
 
-    public function printNavbarLevel($menuFolder, $depth, $pid)
+    public function printNavbarLevel(\vcms\menu\LibMenuFolder $folder, int $depth, ?string $pid): void
     {
-        global $libAuth, $libString;
+        foreach ($folder->getElements() as $element) {
+            // Internal link
+            if ($element->getType() == 1) {
+                $this->printLinkTag($element, $depth, $pid, 'index.php?pid=' . $element->getPid());
 
-        //for all menu elements
-        foreach ($menuFolder->getElements() as $folderElement) {
-            //internal link?
-            if ($folderElement->getType() == 1) {
-                $this->printLinkTag($folderElement, $depth, $pid, 'index.php?pid=' .$folderElement->getPid());
-
-                echo $libString->protectXSS($folderElement->getName());
+                echo LibString::protectXSS($element->getName());
                 echo '</a></li>' . PHP_EOL;
             }
-            //folder?
-            elseif ($folderElement->getType() == 2) {
-                echo $this->defaultIndent . $this->indent($depth) . '<li class="nav-item dropdown">' . PHP_EOL;
-                echo $this->defaultIndent . $this->indent($depth) . '  <a class="nav-link dropdown-toggle" href="index.php?';
+            // Folder
+            elseif ($element->getType() == 2) {
+                echo $this->indent($depth) . $this->defaultIndent . '<li class="ui-dropdown">' . PHP_EOL;
+                echo $this->indent($depth) . $this->defaultIndent . '  <a class="ui-nav-link ui-dropdown-toggle" href="index.php?';
 
-                //does the folder have an associated page?
-                if ($folderElement->getPid() != '') {
-                    echo 'pid='.$libString->protectXSS($folderElement->getPid());
+                if ($element->getPid() != '') {
+                    echo 'pid=' . LibString::protectXSS($element->getPid());
                 }
-                //else show current page
+                // A folder without a page of its own links to the current page
                 else {
-                    echo 'pid='.$libString->protectXSS($pid);
+                    echo 'pid=' . LibString::protectXSS($pid);
                 }
 
-                echo '" data-bs-toggle="dropdown" role="button" aria-haspopup="true" aria-expanded="false">';
-                echo $libString->protectXSS($folderElement->getName());
+                echo '" data-ui-toggle="dropdown" role="button" aria-haspopup="true" aria-expanded="false">';
+                echo LibString::protectXSS($element->getName());
                 echo '</a>' . PHP_EOL;
 
-                //menu folder with elements?
-                if ($folderElement->hasElements()) {
-                    echo $this->defaultIndent . $this->indent($depth) . '  <ul class="dropdown-menu">' . PHP_EOL;
-                    echo $this->printNavbarLevel($folderElement, $depth + 1, $pid);
-                    echo $this->defaultIndent . $this->indent($depth) . '  </ul>' . PHP_EOL;
+                if ($element instanceof \vcms\menu\LibMenuFolder && $element->hasElements()) {
+                    echo $this->indent($depth) . $this->defaultIndent . '  <ul class="ui-dropdown-menu">' . PHP_EOL;
+                    $this->printNavbarLevel($element, $depth + 1, $pid);
+                    echo $this->indent($depth) . $this->defaultIndent . '  </ul>' . PHP_EOL;
                 }
 
-                echo $this->defaultIndent . $this->indent($depth) . '</li>' . PHP_EOL;
+                echo $this->indent($depth) . $this->defaultIndent . '</li>' . PHP_EOL;
             }
-            //external link?
-            elseif ($folderElement->getType() == 3) {
+            // External link
+            elseif ($element->getType() == 3) {
                 // A stored value without an http(s) prefix gets one prepended, so
                 // that it can never be rendered as a javascript: link: such a value
                 // ends up as the harmless http://javascript:... instead.
-                $externalUrl = $libString->assureHttpScheme((string) $folderElement->getPid());
+                $url = LibString::assureHttpScheme(LibValue::string($element->getPid()));
 
-                $this->printLinkTag($folderElement, $depth, $pid, $externalUrl);
+                $this->printLinkTag($element, $depth, $pid, $url);
 
-                echo '<i class="fa fa-external-link" aria-hidden="true"></i> ';
-                echo $libString->protectXSS($folderElement->getName());
+                echo LibIcon::get('external-link') . ' ';
+                echo LibString::protectXSS($element->getName());
                 echo '</a></li>' . PHP_EOL;
             }
-            //login / logout
-            elseif ($folderElement->getType() == 4) {
-                if (!$libAuth->isLoggedin()) {
-                    $this->printLinkTag($folderElement, $depth, $pid, 'index.php?pid=' .$folderElement->getPid());
+            // Login / logout
+            elseif ($element->getType() == 4) {
+                if (!LibAuth::isLoggedin()) {
+                    $this->printLinkTag($element, $depth, $pid, 'index.php?pid=' . $element->getPid());
 
-                    echo $libString->protectXSS($folderElement->getName());
+                    echo LibString::protectXSS($element->getName());
+                    echo '</a></li>' . PHP_EOL;
                 } else {
-                    $this->printLinkTag($folderElement, $depth, $pid, 'index.php?logout=1');
+                    // Logout changes state and is therefore sent by POST, styled like a menu link
+                    $class = ($depth == 0) ? 'ui-nav-link' : 'ui-dropdown-item';
 
-                    echo $libString->protectXSS($folderElement->getNameLogout());
+                    echo $this->indent($depth) . $this->defaultIndent . '<li>' . PHP_EOL;
+                    echo $this->indent($depth) . $this->defaultIndent . '  <form method="post" action="index.php">';
+                    echo '<input type="hidden" name="logout" value="1" />';
+                    echo '<button type="submit" class="' . $class . ' text-left">';
+                    echo LibString::protectXSS($element instanceof \vcms\menu\LibMenuEntryLogin ? $element->getNameLogout() : $element->getName());
+                    echo '</button></form></li>' . PHP_EOL;
                 }
-
-                echo '</a></li>' . PHP_EOL;
             }
         }
     }
 
-    public function indent($depth = 0)
+    public function indent(int $depth = 0): string
     {
-        for ($i = 0; $i < $depth; $i++) {
-            echo '    ';
-        }
+        return str_repeat('    ', (int) $depth);
     }
 
-    public function printLinkTag($folderElement, $depth, $pid, $url)
+    public function printLinkTag(\vcms\menu\LibMenuElement $element, int $depth, ?string $pid, ?string $url): void
     {
-        global $libString;
+        $class = ($depth == 0) ? 'ui-nav-link' : 'ui-dropdown-item';
 
-        $linkClass = ($depth == 0) ? 'nav-link' : 'dropdown-item';
-
-        if ($folderElement->getPid() == $pid) {
-            $linkClass .= ' active';
+        if ($element->getPid() == $pid) {
+            $class .= ' active';
         }
 
-        $liClass = ($depth == 0) ? 'nav-item' : '';
-
-        echo $this->defaultIndent . $this->indent($depth) . '<li' .(($liClass != '') ? ' class="' .$liClass. '"' : ''). '>' . PHP_EOL;
-        echo $this->defaultIndent . $this->indent($depth) . '  <a href="' .$libString->protectXSS((string) $url). '" class="' .$linkClass. '">';
+        echo $this->indent($depth) . $this->defaultIndent . '<li>' . PHP_EOL;
+        echo $this->indent($depth) . $this->defaultIndent . '  <a href="' . LibString::protectXSS((string) $url) . '" class="' . $class . '">';
     }
 
-    public function getNavbarClass()
+    public function getNavbarClass(): string
     {
-        global $libAuth;
-
-        return !$libAuth->isLoggedin() ? 'navbar-internet-only' : 'navbar-internet-intranet';
+        return !LibAuth::isLoggedin() ? 'navbar-internet-only' : 'navbar-internet-intranet';
     }
 }

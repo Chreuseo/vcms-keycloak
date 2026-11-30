@@ -1,0 +1,47 @@
+{
+	"moduleName": "Login",
+	"pages": [
+		{
+			"pid": "login",
+			"file": "login.php",
+			"directory": "scripts",
+			"title": "Login"
+		},
+		{
+			"pid": "registration",
+			"file": "registration.php",
+			"directory": "scripts",
+			"title": "Registrierung"
+		},
+		{
+			"pid": "password",
+			"file": "login.php",
+			"directory": "scripts",
+			"title": "Login"
+		}
+	],
+	"includes": [
+		{
+			"iid": "passkey_login",
+			"file": "passkey_login.php",
+			"directory": "scripts"
+		},
+		{
+			"iid": "passkey_register",
+			"file": "passkey_register.php",
+			"directory": "scripts",
+			"accessRestriction": {
+				"gruppen": ["F", "B", "P", "C", "G", "W", "Y"]
+			}
+		}
+	],
+	"menuElementsInternet": [
+		{
+			"pid": "login",
+			"name": "Login",
+			"nameLogout": "Logout",
+			"type": "menu_entry_login",
+			"position": 99999
+		}
+	]
+}

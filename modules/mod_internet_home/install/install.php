@@ -17,30 +17,32 @@ You should have received a copy of the GNU General Public License
 along with VCMS. If not, see <http://www.gnu.org/licenses/>.
 */
 
-if (!is_object($libGlobal)) {
-    exit();
+use vcms\LibDb;
+
+// Return instead of exit, so that an including engine before 15.12, which does not define VCMS,
+// continues with its remaining work
+if (!defined('VCMS')) {
+    return;
 }
 
-
 echo 'Erstelle Tabelle mod_internethome_nachricht<br />';
-$sql = "CREATE TABLE mod_internethome_nachricht (
+$sql = 'CREATE TABLE IF NOT EXISTS mod_internethome_nachricht (
   id int(11) NOT NULL auto_increment,
   startdatum datetime,
   verfallsdatum datetime,
   text text,
   PRIMARY KEY  (id)
-) ENGINE=MyISAM DEFAULT CHARSET=utf8;";
-$libDb->query($sql);
-
+) ENGINE=MyISAM DEFAULT CHARSET=utf8;';
+LibDb::query($sql);
 
 echo 'Speichere Standarddatensätze';
 
 $loremIpsum = 'Lorem ipsum dolor sit amet, consetetur sadipscing elitr, sed diam nonumy eirmod tempor invidunt ut labore et dolore magna aliquyam erat, sed diam voluptua. At vero eos et accusam et justo duo dolores et ea rebum. Stet clita kasd gubergren, no sea takimata sanctus est Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet, consetetur sadipscing elitr, sed diam nonumy eirmod tempor invidunt ut labore et dolore magna aliquyam erat, sed diam voluptua. At vero eos et accusam et justo duo dolores et ea rebum. Stet clita kasd gubergren, no sea takimata sanctus est Lorem ipsum dolor sit amet.';
 
-$stmt = $libDb->prepare('INSERT IGNORE INTO mod_internethome_nachricht (id, startdatum, text) VALUES (1, NOW(), :text)');
+$stmt = LibDb::prepare('INSERT IGNORE INTO mod_internethome_nachricht (id, startdatum, text) VALUES (1, NOW(), :text)');
 $stmt->bindValue(':text', $loremIpsum);
 $stmt->execute();
 
-$stmt = $libDb->prepare('INSERT IGNORE INTO mod_internethome_nachricht (id, startdatum, text) VALUES (2, NOW(), :text)');
+$stmt = LibDb::prepare('INSERT IGNORE INTO mod_internethome_nachricht (id, startdatum, text) VALUES (2, NOW(), :text)');
 $stmt->bindValue(':text', $loremIpsum);
 $stmt->execute();

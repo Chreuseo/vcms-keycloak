@@ -4,15 +4,14 @@
 # Run `bin/analyse` to check the code.
 #
 # Only VCMS' own code is analysed. The third-party libraries in /vendor
-# (httpful, pear, phpass, phpmailer etc.) are merely scanned so that their
+# (httpful, pear, phpmailer, webauthn etc.) are merely scanned so that their
 # classes are known, but they are not reported on.
 #
-includes:
-    - phpstan-baseline.neon
-
 parameters:
-    level: 0
+    level: 10
 
+    # bin/analyse passes the files of bin/php-files instead, which leaves out files ignored by git;
+    # these paths only apply when PHPStan is run directly.
     paths:
         - custom
         - modules
@@ -20,12 +19,16 @@ parameters:
         - api.php
         - index.php
 
+    # Types of PHP functions that the bundled stubs leave as mixed, see the comment in each file.
+    stubFiles:
+        - phpstan/PDOStatement.stub
+
     # Not analysed, only used to resolve classes referenced from VCMS code.
     scanDirectories:
         - vendor/httpful/src
         - vendor/pear
-        - vendor/phpass
         - vendor/phpmailer
+        - vendor/webauthn/src
 
     # installer.txt is PHP code that is renamed to installer.php on installation.
     # It is covered by bin/lint (php -l and PHP-CS-Fixer) but not by PHPStan,

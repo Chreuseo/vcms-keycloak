@@ -1,0 +1,163 @@
+/*
+* Element defaults on top of the Tailwind preflight. Block elements have no vertical margins:
+* the space between siblings comes from the gap of their flex or grid parent (the page
+* container, ui-card-body, fieldset and the containers in the markup).
+*/
+
+*,
+::after,
+::before,
+::backdrop,
+::file-selector-button {
+	border-color: var(--color-border);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+	:root {
+		scroll-behavior: smooth;
+	}
+}
+
+body {
+	color: var(--color-body);
+	background-color: var(--color-white);
+}
+
+h1,
+h2,
+h3,
+h4,
+h5,
+h6 {
+	font-weight: 500;
+	line-height: 1.2;
+}
+
+h1 {
+	font-size: 2em;
+	text-align: center;
+}
+
+h2 {
+	font-size: 1.5em;
+	text-align: center;
+}
+
+h3 {
+	font-size: 1.25em;
+}
+
+h4 {
+	font-size: 1.5rem;
+}
+
+h5 {
+	font-size: 1.25rem;
+}
+
+hr {
+	width: 100%;
+	border-color: currentColor;
+	opacity: 0.25;
+}
+
+/*
+* Links are rendered without an underline and get one on hover. Links that are styled as
+* buttons are excluded from the hover rule.
+*/
+a {
+	color: var(--color-primary);
+}
+
+a:not(.ui-btn):hover,
+a:not(.ui-btn):focus {
+	text-decoration: underline;
+}
+
+/* Content lists get markers; lists with a class are components and style themselves */
+ul:not([class]),
+ol:not([class]) {
+	padding-left: 2rem;
+}
+
+ul:not([class]) {
+	list-style: disc;
+}
+
+ol:not([class]) {
+	list-style: decimal;
+}
+
+dt {
+	font-weight: 700;
+}
+
+address {
+	font-style: normal;
+}
+
+mark {
+	padding: 0.1875em;
+	background-color: var(--color-yellow-100);
+}
+
+code {
+	font-size: 0.875em;
+	overflow-wrap: break-word;
+}
+
+/* Inline images such as icons in a line of text stay inline, unlike in the preflight */
+img,
+svg {
+	display: inline;
+	vertical-align: middle;
+}
+
+caption {
+	padding-block: 0.5rem;
+	color: var(--color-muted);
+	text-align: left;
+}
+
+th {
+	text-align: inherit;
+}
+
+button:not(:disabled),
+[role="button"]:not(:disabled) {
+	cursor: pointer;
+}
+
+textarea {
+	resize: vertical;
+}
+
+/*
+* The rows of a form are stacked with a gap. Fieldsets of inline forms override it with
+* utilities, e.g. flex flex-row flex-wrap items-center gap-2.
+*/
+fieldset {
+	display: flex;
+	flex-direction: column;
+	gap: 1rem;
+	min-width: 0;
+}
+
+/*
+* A floating legend is not rendered into the border of the fieldset but becomes a flex item,
+* so that the gap of the fieldset separates it from the first row.
+*/
+legend {
+	float: left;
+	width: 100%;
+	font-size: 1.5rem;
+	font-weight: 500;
+}
+
+iframe {
+	border: 0;
+}
+
+summary {
+	cursor: pointer;
+}

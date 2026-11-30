@@ -17,30 +17,32 @@ You should have received a copy of the GNU General Public License
 along with VCMS. If not, see <http://www.gnu.org/licenses/>.
 */
 
-if (!is_object($libGlobal) || !$libAuth->isLoggedin()) {
+use vcms\LibAuth;
+use vcms\LibDb;
+use vcms\LibPerson;
+use vcms\LibString;
+use vcms\LibValue;
+
+if (!defined('VCMS') || !LibAuth::isLoggedin()) {
     exit();
 }
 
-
-$libDb->connect();
-
 echo '<h1>System-Protokoll</h1>';
 
-echo '<div class="card">';
-echo '<div class="card-body">';
+echo '<div class="ui-card">';
+echo '<div class="ui-card-body">';
 
-echo '<table class="table table-sm table-striped table-hover">';
+echo '<table class="ui-table ui-table-sm ui-table-striped ui-table-hover">';
 echo '<thead>';
 echo '<tr><th>Datum</th><th>Meldung</th><th>Person</th><th>IP-Adresse</th></tr>';
 echo '</thead>';
 
-
-$stmt = $libDb->prepare('SELECT aktion, datum, mitglied, ipadresse FROM sys_log_intranet WHERE datum >= DATE_SUB(CURDATE(), INTERVAL 1 MONTH) AND aktion IS NOT NULL ORDER BY datum DESC');
+$stmt = LibDb::prepare('SELECT aktion, datum, mitglied, ipadresse FROM sys_log_intranet WHERE datum >= DATE_SUB(CURDATE(), INTERVAL 1 MONTH) AND aktion IS NOT NULL ORDER BY datum DESC');
 $stmt->execute();
 
 while ($row = $stmt->fetch(PDO::FETCH_ASSOC)) {
     echo '<tr>';
-    echo '<td>' .$row['datum']. '</td>';
+    echo '<td>' . $row['datum'] . '</td>';
     echo '<td>';
 
     switch ($row['aktion']) {
@@ -50,8 +52,38 @@ while ($row = $stmt->fetch(PDO::FETCH_ASSOC)) {
         case 2:
             echo 'Passwort falsch';
             break;
+        case 3:
+            echo 'Login mit unbekanntem oder gesperrtem Konto';
+            break;
+        case 4:
+            echo 'Link für neues Passwort angefordert';
+            break;
+        case 5:
+            echo 'Neues Passwort über Link gespeichert';
+            break;
+        case 6:
+            echo 'Login mit Passkey erfolgreich';
+            break;
+        case 7:
+            echo 'Login mit Passkey fehlgeschlagen';
+            break;
+        case 8:
+            echo 'Passkey angelegt';
+            break;
+        case 9:
+            echo 'Passkey gelöscht';
+            break;
         case 10:
             echo 'Cronjobs ausgeführt';
+            break;
+        case 11:
+            echo 'Anmeldelink angefordert';
+            break;
+        case 12:
+            echo 'Login mit Anmeldelink erfolgreich';
+            break;
+        case 13:
+            echo 'Passkeys einer Person zurückgesetzt';
             break;
         case 20:
             echo 'Versionsprüfung für Auto-Update ausgeführt';
@@ -62,8 +94,8 @@ while ($row = $stmt->fetch(PDO::FETCH_ASSOC)) {
     }
 
     echo '</td>';
-    echo '<td>' .$libString->protectXSS($libPerson->getNameString($row['mitglied'], $mode = 4)). '</td>';
-    echo '<td>' .$libString->protectXSS((string) $row['ipadresse']). '</td>';
+    echo '<td>' . LibString::protectXSS(LibPerson::getNameString(LibValue::id($row['mitglied']), $mode = 4)) . '</td>';
+    echo '<td>' . LibString::protectXSS((string) $row['ipadresse']) . '</td>';
     echo '</tr>';
 }
 

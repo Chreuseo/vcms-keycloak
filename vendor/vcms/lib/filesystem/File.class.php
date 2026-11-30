@@ -21,10 +21,11 @@ namespace vcms\filesystem;
 
 class File extends FolderElement
 {
-    public $size;
-    public $readGroups = [];
+    public int $size = 0;
+    /** @var list<string> */
+    public array $readGroups = [];
 
-    public function __construct($nestingFolder, $fileSystemFileName)
+    public function __construct(\vcms\filesystem\Folder $nestingFolder, ?string $fileSystemFileName)
     {
         $metaInfos = $this->getFileMetaInfos($fileSystemFileName);
         $name = $metaInfos['name'];
@@ -33,38 +34,40 @@ class File extends FolderElement
         parent::__construct($nestingFolder, $name, $fileSystemFileName);
 
         $this->type = 2;
-        $this->size = filesize($this->getFileSystemPath());
+        $size = filesize($this->getFileSystemPath());
+        $this->size = $size === false ? 0 : $size;
 
         $this->owningOffice = $nestingFolder->owningOffice;
     }
 
-    public function getExtension()
+    public function getExtension(): ?string
     {
-        $path_parts = pathinfo($this->name);
+        $parts = pathinfo((string) $this->name);
 
-        if (isset($path_parts['extension'])) {
-            return strtolower($path_parts['extension']);
+        if (isset($parts['extension'])) {
+            return strtolower($parts['extension']);
         }
+
+        return null;
     }
 
-    public function getFilename()
+    public function getFilename(): string
     {
-        $path_parts = pathinfo($this->name);
-
-        if (isset($path_parts['filename'])) {
-            return $path_parts['filename'];
-        }
+        return pathinfo((string) $this->name, PATHINFO_FILENAME);
     }
 
-    public function delete()
+    public function delete(): void
     {
         unlink($this->getFileSystemPath());
 
-        $this->nestingFolder->friend_removeFolderElement($this);
-        $this->nestingFolder = '';
+        if ($this->nestingFolder instanceof Folder) {
+            $this->nestingFolder->friend_removeFolderElement($this);
+        }
+
+        $this->nestingFolder = null;
     }
 
-    public function getSize()
+    public function getSize(): int
     {
         return $this->size;
     }

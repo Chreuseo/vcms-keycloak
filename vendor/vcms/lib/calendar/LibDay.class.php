@@ -19,20 +19,22 @@ along with VCMS. If not, see <http://www.gnu.org/licenses/>.
 
 namespace vcms\calendar;
 
+use vcms\LibValue;
+
 class LibDay
 {
-    public $month;
-    public $number;
-    public $type; //0 - sunday ... 6 - saturday
+    public \vcms\calendar\LibMonth $month;
+    public int $number = 0;
+    public int|string|null $type = null; // Day of the week, 0 for Sunday to 6 for Saturday
 
-    public function __construct($month, $number)
+    public function __construct(\vcms\calendar\LibMonth $month, int $number)
     {
         $this->month = $month;
         $this->number = $number;
         $this->type = $this->getDayOfWeek();
     }
 
-    public function getDayOfWeek()
+    public function getDayOfWeek(): int
     {
         $year = $this->month->getYear();
         $a = intval((14 - $this->month->getNumber()) / 12);
@@ -42,43 +44,50 @@ class LibDay
         return ($this->number + $y + intval($y / 4) - intval($y / 100) + intval($y / 400) + intval((31 * $m) / 12)) % 7;
     }
 
-    public function getDayOfWeekByTimestamp()
+    public function getDayOfWeekByTimestamp(): string
     {
         $year = $this->month->getYear();
-        return @date('w', @mktime(0, 0, 0, $this->month->getNumber(), $this->number, $year->getNumber()));
+        $timestamp = mktime(0, 0, 0, $this->month->getNumber(), $this->number, $year->getNumber());
+
+        if ($timestamp === false) {
+            return '';
+        }
+
+        return date('w', $timestamp);
     }
 
-    public function getNumber()
+    public function getNumber(): int
     {
         return $this->number;
     }
 
-    public function getType()
+    public function getType(): int|string|null
     {
         return $this->type;
     }
 
-    public function getDate()
+    public function getDate(): string
     {
         $year = $this->month->getYear();
         $yearNumber = $year->getNumber();
-        $monthNumber = str_pad($this->month->getNumber(), 2, 0, STR_PAD_LEFT);
-        $dayNumber = str_pad($this->number, 2, 0, STR_PAD_LEFT);
-        return $yearNumber.'-'.$monthNumber.'-'.$dayNumber;
+        $monthNumber = str_pad((string) $this->month->getNumber(), 2, '0', STR_PAD_LEFT);
+        $dayNumber = str_pad((string) $this->number, 2, '0', STR_PAD_LEFT);
+        return $yearNumber . '-' . $monthNumber . '-' . $dayNumber;
     }
 
-    public function getEvents($eventSet)
+    /** @return list<object> */
+    public function getEvents(\vcms\calendar\LibCalendarEventSet $eventSet): array
     {
         return $eventSet->getEventsOfDate($this->getDate());
     }
 
-    public function hasEvents($eventSet)
+    public function hasEvents(\vcms\calendar\LibCalendarEventSet $eventSet): bool
     {
         $events = $this->getEvents($eventSet);
-        return is_array($events) && sizeof($events) > 0;
+        return count($events) > 0;
     }
 
-    public function isToday()
+    public function isToday(): bool
     {
         $year = $this->month->getYear();
 
@@ -93,28 +102,28 @@ class LibDay
         return false;
     }
 
-    public function toString($eventSet)
+    public function toString(\vcms\calendar\LibCalendarEventSet $eventSet): string
     {
-        //print events of day
         $hasEvents = $this->hasEvents($eventSet);
         $events = $this->getEvents($eventSet);
 
         $todayClass = $this->isToday() ? ' today' : '';
-        $hiddenClass = $hasEvents ? '' : ' d-none d-sm-block';
+        $hiddenClass = $hasEvents ? '' : ' hidden sm:block';
 
-        //header
         $retstr = '';
-        $retstr .= '<div class="calendar-cell calendar-day reveal' .$todayClass.$hiddenClass. '">';
-        $retstr .= $this->number;
+        $retstr .= '<div class="calendar-cell calendar-day reveal' . $todayClass . $hiddenClass . '">';
+        $retstr .= '<div>' . $this->number . '</div>';
 
         if ($hasEvents) {
+            // The events are objects of the modules, see LibCalendarEventSet::addEvent()
             foreach ($events as $event) {
-                $retstr .= $event->toString($this->getDate());
+                if (method_exists($event, 'toString')) {
+                    $retstr .= LibValue::string($event->toString($this->getDate()));
+                }
             }
         }
 
-        //footer
-        $retstr .= '</div>'.PHP_EOL;
+        $retstr .= '</div>' . PHP_EOL;
         return $retstr;
     }
 }

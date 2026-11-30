@@ -1,17 +1,18 @@
-# Modul: Meine Dienste – Assets (custom/)
+# Modul: Meine Dienste – Anpassungen (custom/)
 
-Hier können optionale Bildsymbole abgelegt werden, die in der Dienste-Übersicht angezeigt werden.
+Die Datei `services.php` enthält die Dienste, die auf der Seite „Meine Dienste“ erscheinen. Sie
+gibt eine Liste von Einträgen mit `title`, `desc`, `url`, `icon` und `external` zurück. Optional
+kann `image` auf eine Bilddatei in diesem Verzeichnis verweisen; mit `linkToImage => true` wird
+das Bild statt der Zieladresse verlinkt.
 
-Unterstützte Dateien (Beispiele aus services.php):
-- home.png – Symbol für den Eintrag „Webseite“
-- wappen.png – Symbol für den Eintrag „Wappen“ (verlinkt bei vorhandener Datei direkt auf das Bild)
+Die Dienste werden bei Modul-Updates aus dem `custom/`-Verzeichnis zusammengeführt. Eine vorhandene
+`services.php` bleibt dabei erhalten und kann installationsspezifisch angepasst werden.
 
 Hinweise:
 - Empfohlene Größe: 64×64 px bis 128×128 px (PNG mit transparentem Hintergrund)
-- Dateiname muss genau mit der Definition in `scripts/services.php` übereinstimmen
-- Fehlt eine Bilddatei, wird automatisch auf das definierte Font-Awesome-Icon zurückgefallen
+- Dateinamen der Bilder müssen mit den Einträgen in `services.php` übereinstimmen
+- Fehlt eine Bilddatei, wird automatisch das definierte Lucide-Symbol angezeigt
 
 Ablageort:
 - Dieses Verzeichnis: `modules/mod_internet_dienste/custom/`
-
 

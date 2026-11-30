@@ -17,72 +17,81 @@ You should have received a copy of the GNU General Public License
 along with VCMS. If not, see <http://www.gnu.org/licenses/>.
 */
 
-if (!is_object($libGlobal)) {
+use vcms\LibDb;
+use vcms\LibEvent;
+use vcms\LibIcon;
+use vcms\LibModuleHandler;
+use vcms\LibRequest;
+use vcms\LibString;
+use vcms\LibTime;
+use vcms\LibValue;
+
+if (!defined('VCMS')) {
     exit();
 }
 
-
-$stmtCount = $libDb->prepare('SELECT COUNT(*) AS number FROM base_veranstaltung WHERE intern = 0 AND datum > NOW()');
+$stmtCount = LibDb::prepare('SELECT COUNT(*) AS number FROM base_veranstaltung WHERE intern = 0 AND datum > NOW()');
 $stmtCount->execute();
-$stmtCount->bindColumn('number', $numberOfNextEvents);
-$stmtCount->fetch();
+$count = LibDb::fetchValue($stmtCount, 'number');
 
 $semesterCoverAvailable = false;
 
-if ($libModuleHandler->moduleIsAvailable('mod_internet_semesterprogramm')) {
-    $semesterCoverString = $libTime->getSemesterCoverString($libGlobal->semester);
-    $semesterCoverAvailable = $semesterCoverString != '';
+if (LibModuleHandler::moduleIsAvailable('mod_internet_semesterprogramm')) {
+    $cover = LibTime::getSemesterCoverString(LibRequest::getSemester());
+    $semesterCoverAvailable = $cover != '';
 }
 
-if ($semesterCoverAvailable || $numberOfNextEvents > 0) {
+if ($semesterCoverAvailable || $count > 0) {
     echo '<section class="nextevents-box">';
-    echo '<div class="container">';
+    echo '<div class="ui-container flex flex-col gap-12">';
 
-    echo '<div class="row">';
-    echo '<div class="col-lg-8 offset-lg-2 text-center">';
+    echo '<div class="grid grid-cols-12 gap-x-6">';
+    echo '<div class="text-center col-span-12 lg:col-span-8 lg:col-start-3">';
     echo '<h1 class="section-heading">Nächste Veranstaltungen</h1>';
     echo '</div>';
     echo '</div>';
 
-    echo '<div class="row">';
+    echo '<div class="grid grid-cols-12 gap-6">';
 
-    if ($numberOfNextEvents > 0) {
+    if ($count > 0) {
         if ($semesterCoverAvailable) {
-            $maxNumberOfEvents = 2;
+            $limit = 2;
         } else {
-            $maxNumberOfEvents = 3;
+            $limit = 3;
         }
 
-        $stmt = $libDb->prepare('SELECT id, titel, datum, ort, fb_eventid, intern FROM base_veranstaltung WHERE intern = 0 AND datum > NOW() ORDER BY datum LIMIT 0,' .$maxNumberOfEvents);
+        $stmt = LibDb::prepare('SELECT id, titel, datum, ort, intern FROM base_veranstaltung WHERE intern = 0 AND datum > NOW() ORDER BY datum LIMIT 0, :limit');
+        $stmt->bindValue(':limit', $limit, PDO::PARAM_INT);
         $stmt->execute();
 
         while ($row = $stmt->fetch(PDO::FETCH_ASSOC)) {
-            echo '<div class="col-sm-4">';
-            echo '<div class="card reveal">';
-            echo '<div class="card-body">';
-            echo '<div class="card card-img">';
+            echo '<div class="col-span-12 sm:col-span-4">';
+            echo '<div class="ui-card reveal">';
+            echo '<div class="ui-card-body">';
+            echo '<div class="ui-card ui-card-img">';
 
-            echo '<div class="card-body">';
-            echo '<h3><a href="index.php?pid=event&amp;id=' .$row['id']. '">';
+            echo '<div class="ui-card-body">';
+            echo '<h3><a href="index.php?pid=event&amp;id=' . $row['id'] . '">';
 
             printEventTitle($row);
 
             echo '</a></h3>';
 
+            echo '<p>';
             printEventDateTime($row);
+            echo '</p>';
 
-            echo '<address>';
-
+            // No empty address, it would add a gap
             if ($row['ort'] != '') {
-                echo '<span>' .$libString->protectXSS($row['ort']). '</span>';
+                echo '<address>' . LibString::protectXSS($row['ort']) . '</address>';
             }
 
-            echo '</address>';
-            echo '<p class="social-buttons mb-0 mt-0">';
+            echo '<p class="social-buttons">';
 
-            $libEvent->printFacebookShareButton($row['id']);
-            $libEvent->printTwitterShareButton($row['id']);
-            $libEvent->printWhatsAppShareButton($row['id']);
+            // From engine 15.37 on these print one share button, before that the three links
+            LibEvent::printFacebookShareButton(LibValue::id($row['id']));
+            LibEvent::printTwitterShareButton(LibValue::id($row['id']));
+            LibEvent::printWhatsAppShareButton(LibValue::id($row['id']));
 
             echo '</p>';
 
@@ -95,20 +104,20 @@ if ($semesterCoverAvailable || $numberOfNextEvents > 0) {
     }
 
     if ($semesterCoverAvailable) {
-        echo '<div class="col-sm-4">';
-        echo '<div class="card reveal">';
-        echo '<div class="card-body">';
-        echo '<div class="card card-img">';
+        echo '<div class="col-span-12 sm:col-span-4">';
+        echo '<div class="ui-card reveal">';
+        echo '<div class="ui-card-body">';
+        echo '<div class="ui-card ui-card-img">';
 
-        echo '<div class="semestercover-box d-block mx-auto">';
-        echo '<a href="index.php?pid=semesterprogramm&amp;semester=' .$libGlobal->semester. '">';
-        echo $semesterCoverString;
+        echo '<div class="semestercover-box block mx-auto">';
+        echo '<a href="index.php?pid=semesterprogramm&amp;semester=' . LibRequest::getSemester() . '">';
+        echo $cover;
         echo '</a>';
         echo '</div>';
 
-        echo '<div class="card-body">';
-        echo '<h3><i class="fa fa-calendar" aria-hidden="true"></i> <a href="index.php?pid=semesterprogramm&amp;semester=' .$libGlobal->semester. '">Semesterprogramm</a></h3>';
-        echo '<p class="mb-0">Weitere Veranstaltungen im <a href="index.php?pid=semesterprogramm&amp;semester=' .$libGlobal->semester. '">Semesterprogramm ' .$libTime->getSemesterString($libGlobal->semester). '</a></p>';
+        echo '<div class="ui-card-body">';
+        echo '<h3>' . LibIcon::get('calendar') . ' <a href="index.php?pid=semesterprogramm&amp;semester=' . LibRequest::getSemester() . '">Semesterprogramm</a></h3>';
+        echo '<p>Weitere Veranstaltungen im <a href="index.php?pid=semesterprogramm&amp;semester=' . LibRequest::getSemester() . '">Semesterprogramm ' . LibTime::getSemesterString(LibRequest::getSemester()) . '</a></p>';
         echo '</div>';
 
         echo '</div>';

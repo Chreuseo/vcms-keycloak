@@ -21,17 +21,17 @@ namespace vcms\menu;
 
 class LibMenuEntryExternalLink extends LibMenuElement
 {
-    public function __construct($pid, $name, $position)
+    public function __construct(?string $pid, ?string $name, int|string|null $position)
     {
         parent::__construct($pid, $name, $position, 3);
     }
 
-    public function copy()
+    public function copy(): \vcms\menu\LibMenuEntryExternalLink
     {
-        $menuEntryExternalLink = new LibMenuEntryExternalLink($this->pid, $this->name, $this->position);
-        $menuEntryExternalLink->accessRestriction = $this->accessRestriction;
-        $menuEntryExternalLink->type = $this->type;
-        $menuEntryExternalLink->id = $this->id;
-        return $menuEntryExternalLink;
+        $entry = new LibMenuEntryExternalLink($this->pid, $this->name, $this->position);
+        $entry->accessRestriction = $this->accessRestriction;
+        $entry->type = $this->type;
+        $entry->id = $this->id;
+        return $entry;
     }
 }
