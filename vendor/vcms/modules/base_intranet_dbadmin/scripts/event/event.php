@@ -17,160 +17,143 @@ You should have received a copy of the GNU General Public License
 along with VCMS. If not, see <http://www.gnu.org/licenses/>.
 */
 
-if (!is_object($libGlobal) || !$libAuth->isLoggedin()) {
+use vcms\LibAuth;
+use vcms\LibDb;
+use vcms\LibEvent;
+use vcms\LibForm;
+use vcms\LibGenericStorage;
+use vcms\LibIcon;
+use vcms\LibMessages;
+use vcms\LibTime;
+use vcms\LibValue;
+
+if (!defined('VCMS') || !LibAuth::isLoggedin()) {
     exit();
 }
 
+$id = '';
 
-if ($libAuth->isLoggedin()) {
-
-    $id = '';
-
-    if (isset($_REQUEST['id'])) {
-        $id = $_REQUEST['id'];
-    }
-
-    $action = '';
-
-    if (isset($_REQUEST['action'])) {
-        $action = $_REQUEST['action'];
-    }
-
-    $eventRow = [];
-    // Specify the fields of the table -> metadata
-    $fields = ['titel', 'datum', 'datum_ende', 'spruch', 'beschreibung', 'status', 'ort', 'fb_eventid', 'intern'];
-
-    /**
-    *
-    * Perform different actions on the database, depending on the context
-    * defined by action
-    *
-    */
-
-    // New event, empty record
-    if ($action == 'blank') {
-        $eventRow['id'] = '';
-        $eventRow['datum'] = @date('Y-m-d H:i:s');
-        $eventRow['datum_ende'] = '';
-        $eventRow['titel'] = 'Titel angeben!';
-        $eventRow['spruch'] = '';
-        $eventRow['beschreibung'] = '';
-        $eventRow['status'] = '';
-        $eventRow['ort'] = '';
-        $eventRow['fb_eventid'] = '';
-        $eventRow['intern'] = $libGenericStorage->loadValue('base_core', 'event_preselect_intern');
-    }
-    // Data was entered with blank, now being saved
-    elseif ($action == 'insert') {
-        if (!isset($_POST['form_complete']) || !$_POST['form_complete']) {
-            die('Die Eingabemaske war noch nicht komplett dargestellt. Bitte Seite neu laden.');
-        }
-
-        $valueArray = $_REQUEST;
-        $valueArray['datum'] = $libTime->assureMysqlDateTime($valueArray['datum']);
-        $valueArray['datum_ende'] = $libTime->assureMysqlDateTime($valueArray['datum_ende']);
-
-        if ($valueArray['datum_ende'] != '0000-00-00 00:00:00' &&
-                $valueArray['datum_ende'] != '' &&
-                $valueArray['datum_ende'] < $valueArray['datum']) {
-            $valueArray['datum_ende'] = '';
-            $libGlobal->errorTexts[] = 'Das Enddatum liegt vor dem Startdatum.';
-        }
-
-        $eventRow = $libDb->insertRow($fields, $valueArray, 'base_veranstaltung', ['id' => '']);
-    }
-    // Existing data is being modified
-    elseif ($action == 'update') {
-        if (!isset($_POST['form_complete']) || !$_POST['form_complete']) {
-            die('Die Eingabemaske war noch nicht komplett dargestellt. Bitte Seite neu laden.');
-        }
-
-        $valueArray = $_REQUEST;
-        $valueArray['datum'] = $libTime->assureMysqlDateTime($valueArray['datum']);
-        $valueArray['datum_ende'] = $libTime->assureMysqlDateTime($valueArray['datum_ende']);
-
-        if ($valueArray['datum_ende'] != '0000-00-00 00:00:00' &&
-                $valueArray['datum_ende'] != '' &&
-                $valueArray['datum_ende'] < $valueArray['datum']) {
-            $valueArray['datum_ende'] = '';
-            $libGlobal->errorTexts[] = 'Das Enddatum liegt vor dem Startdatum.';
-        }
-
-        $eventRow = $libDb->updateRow($fields, $valueArray, 'base_veranstaltung', ['id' => $id]);
-    } else {
-        $stmt = $libDb->prepare('SELECT * FROM base_veranstaltung WHERE id=:id');
-        $stmt->bindValue(':id', $id, PDO::PARAM_INT);
-        $stmt->execute();
-        $eventRow = $stmt->fetch(PDO::FETCH_ASSOC);
-    }
-
-    if ($libEvent->hasBannedTitle($id)) {
-        $libGlobal->errorTexts[] = 'Der Veranstaltungstitel ist nicht optimal.';
-    }
-
-    /**
-    *
-    * Introductory text
-    *
-    */
-
-    echo '<h1>Veranstaltung</h1>';
-
-    echo $libString->getErrorBoxText();
-    echo $libString->getNotificationBoxText();
-
-    echo '<p class="mb-4">Hier können sämtliche Daten einer Veranstaltung bearbeitet werden.</p>';
-    echo '<hr />';
-
-    /**
-    *
-    * Deletion option
-    *
-    */
-    if ($eventRow['id'] != '') {
-        echo '<form class="mb-4" method="post" action="index.php?pid=intranet_admin_events" onsubmit="return confirm(\'Willst Du den Datensatz wirklich löschen?\')">';
-        echo '<input type="hidden" name="action" value="delete" />';
-        echo '<input type="hidden" name="id" value="' .$eventRow['id']. '" />';
-        echo '<button type="submit" class="p-0 border-0 bg-transparent align-baseline text-dark cursor-pointer"><i class="fa fa-trash" aria-hidden="true"></i> Datensatz löschen</button>';
-        echo '</form>';
-    }
-
-    /**
-    *
-    * Start form output
-    *
-    */
-
-    if ($action == 'blank') {
-        $extraActionParam = '&amp;action=insert';
-    } else {
-        $extraActionParam = '&amp;action=update';
-    }
-
-    echo '<div class="card">';
-    echo '<div class="card-body">';
-    echo '<form action="index.php?pid=intranet_admin_event' .$extraActionParam. '" method="post">';
-    echo '<fieldset>';
-    echo '<input type="hidden" name="formType" value="eventData" />';
-    echo '<input type="hidden" name="id" value="' .$eventRow['id']. '" />';
-
-    $libForm->printTextInput('id', 'Id', $eventRow['id'], 'text', true);
-    $libForm->printDateTimeInput('datum', 'Beginn (Uhrzeit 00:00 = ganztägig)', $eventRow['datum']);
-    $libForm->printDateTimeInput('datum_ende', 'Ende (optional, Uhrzeit 00:00 = ganztägig)', $eventRow['datum_ende']);
-    $libForm->printTextInput('titel', 'Titel', $eventRow['titel']);
-    $libForm->printTextInput('spruch', 'Spruch', $eventRow['spruch']);
-    $libForm->printTextarea('beschreibung', 'Beschreibung', $eventRow['beschreibung']);
-    $libForm->printTextInput('status', 'Status (Maximal 2 Buchstaben, z. B. ho oder o)', $eventRow['status']);
-    $libForm->printTextInput('ort', 'Ort', $eventRow['ort']);
-    $libForm->printTextInput('fb_eventid', '<i class="fa fa-facebook-official" aria-hidden="true"></i> Event-Id', $eventRow['fb_eventid']);
-    $libForm->printBoolSelectBox('intern', 'Intern', $eventRow['intern']);
-
-    echo '<input type="hidden" name="form_complete" value="1" />';
-
-    $libForm->printSubmitButton('Speichern');
-
-    echo '</fieldset>';
-    echo '</form>';
-    echo '</div>';
-    echo '</div>';
+if (isset($_REQUEST['id'])) {
+    $id = $_REQUEST['id'];
 }
+
+$action = '';
+
+// A new record is opened with a link, every change arrives by POST
+if (isset($_POST['action'])) {
+    $action = $_POST['action'];
+} elseif (($_GET['action'] ?? '') == 'blank') {
+    $action = 'blank';
+}
+
+$event = [];
+// The columns edited by the form
+$fields = ['titel', 'datum', 'datum_ende', 'spruch', 'beschreibung', 'status', 'ort', 'intern'];
+
+// New event, empty record
+if ($action == 'blank') {
+    $event['id'] = '';
+    $event['datum'] = @date('Y-m-d H:i:s');
+    $event['datum_ende'] = '';
+    $event['titel'] = 'Titel angeben!';
+    $event['spruch'] = '';
+    $event['beschreibung'] = '';
+    $event['status'] = '';
+    $event['ort'] = '';
+    $event['intern'] = LibGenericStorage::loadValue('base_core', 'event_preselect_intern');
+}
+// Save the form opened with blank as a new record
+elseif ($action == 'insert') {
+    if (!isset($_POST['complete']) || !$_POST['complete']) {
+        die('Die Eingabemaske war noch nicht komplett dargestellt. Bitte Seite neu laden.');
+    }
+
+    $values = $_POST;
+    $values['datum'] = LibTime::assureMysqlDateTime($values['datum']);
+    $values['datum_ende'] = LibTime::assureMysqlDateTime($values['datum_ende']);
+
+    if ($values['datum_ende'] != ''
+            && $values['datum_ende'] < $values['datum']) {
+        $values['datum_ende'] = '';
+        LibMessages::addError('Das Enddatum liegt vor dem Startdatum.');
+    }
+
+    $event = LibDb::insertRow($fields, $values, 'base_veranstaltung', ['id' => '']);
+}
+// Existing data is being modified
+elseif ($action == 'update') {
+    if (!isset($_POST['complete']) || !$_POST['complete']) {
+        die('Die Eingabemaske war noch nicht komplett dargestellt. Bitte Seite neu laden.');
+    }
+
+    $values = $_POST;
+    $values['datum'] = LibTime::assureMysqlDateTime($values['datum']);
+    $values['datum_ende'] = LibTime::assureMysqlDateTime($values['datum_ende']);
+
+    if ($values['datum_ende'] != ''
+            && $values['datum_ende'] < $values['datum']) {
+        $values['datum_ende'] = '';
+        LibMessages::addError('Das Enddatum liegt vor dem Startdatum.');
+    }
+
+    $event = LibDb::updateRow($fields, $values, 'base_veranstaltung', ['id' => $id]);
+} else {
+    $stmt = LibDb::prepare('SELECT id, ' . implode(', ', $fields) . ' FROM base_veranstaltung WHERE id=:id');
+    $stmt->bindValue(':id', $id, PDO::PARAM_INT);
+    $stmt->execute();
+    $event = $stmt->fetch(PDO::FETCH_ASSOC);
+}
+
+if (LibEvent::hasBannedTitle(LibValue::id($id))) {
+    LibMessages::addError('Der Veranstaltungstitel ist nicht optimal.');
+}
+
+// An unknown id
+if (!is_array($event)) {
+    echo '<h1>Veranstaltung</h1>';
+    echo '<p>Die Veranstaltung existiert nicht.</p>';
+    return;
+}
+
+echo '<h1>Veranstaltung</h1>';
+
+echo LibMessages::getErrorBoxText();
+echo LibMessages::getNotificationBoxText();
+
+echo '<p>Hier können sämtliche Daten einer Veranstaltung bearbeitet werden.</p>';
+echo '<hr />';
+
+if ($event['id'] != '') {
+    echo '<form method="post" action="index.php?pid=intranet_admin_events" data-confirm="Willst Du den Datensatz wirklich löschen?">';
+    echo '<input type="hidden" name="action" value="delete" />';
+    echo '<input type="hidden" name="id" value="' . $event['id'] . '" />';
+    echo '<button type="submit" class="p-0 border-0 bg-transparent align-baseline text-dark cursor-pointer">' . LibIcon::get('trash-2') . ' Datensatz löschen</button>';
+    echo '</form>';
+}
+
+echo '<div class="ui-card">';
+echo '<div class="ui-card-body">';
+echo '<form action="index.php?pid=intranet_admin_event" method="post">';
+echo '<fieldset>';
+echo '<input type="hidden" name="form" value="data" />';
+echo '<input type="hidden" name="action" value="' . ($action == 'blank' ? 'insert' : 'update') . '" />';
+echo '<input type="hidden" name="id" value="' . $event['id'] . '" />';
+
+LibForm::printTextInput('id', 'Id', $event['id'], 'text', true);
+LibForm::printDateTimeInput('datum', 'Beginn (Uhrzeit 00:00 = ganztägig)', $event['datum']);
+LibForm::printDateTimeInput('datum_ende', 'Ende (optional, Uhrzeit 00:00 = ganztägig)', $event['datum_ende']);
+LibForm::printTextInput('titel', 'Titel', $event['titel']);
+LibForm::printTextInput('spruch', 'Spruch', $event['spruch']);
+LibForm::printTextarea('beschreibung', 'Beschreibung', $event['beschreibung']);
+LibForm::printTextInput('status', 'Status (Maximal 2 Buchstaben, z. B. ho oder o)', $event['status']);
+LibForm::printTextInput('ort', 'Ort', $event['ort']);
+LibForm::printBoolSelectBox('intern', 'Intern', LibValue::id($event['intern']));
+
+echo '<input type="hidden" name="complete" value="1" />';
+
+LibForm::printSubmitButton('Speichern');
+
+echo '</fieldset>';
+echo '</form>';
+echo '</div>';
+echo '</div>';

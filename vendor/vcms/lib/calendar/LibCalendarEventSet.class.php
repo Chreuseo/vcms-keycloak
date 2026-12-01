@@ -19,44 +19,68 @@ along with VCMS. If not, see <http://www.gnu.org/licenses/>.
 
 namespace vcms\calendar;
 
+use vcms\LibValue;
+
 class LibCalendarEventSet
 {
-    public $events = [];
+    /** @var array<string, list<object>> Events of modules by date; they are duck-typed, see addEvent() */
+    public array $events = [];
 
-    public function addEvent($event)
+    /*
+    * Events are not typed, as modules define event classes of their own; they need the methods
+    * getStartDate() and getEndDate()
+    */
+    public function addEvent(object $event): void
     {
-        if ($event->getStartDate() != '' && $event->getStartDate() != '0000-00-00') {
-            if ($event->getEndDate() == '0000-00-00' || $event->getEndDate() == '' || $event->getEndDate() < $event->getStartDate()) {
-                $this->events[$event->getStartDate()][] = $event;
-            } else {
-                $datesIncludingBetweenDates = $this->getDatesIncludingBetweenDates($event->getStartDate(), $event->getEndDate());
+        if (!method_exists($event, 'getStartDate') || !method_exists($event, 'getEndDate')) {
+            return;
+        }
 
-                foreach ($datesIncludingBetweenDates as $date) {
+        $startDate = $event->getStartDate();
+        $endDate = $event->getEndDate();
+
+        if ($startDate != '') {
+            if ($endDate == '' || $endDate < $startDate) {
+                $this->events[LibValue::string($startDate)][] = $event;
+            } else {
+                $dates = $this->getDatesIncludingBetweenDates(LibValue::text($startDate), LibValue::text($endDate));
+
+                foreach ($dates as $date) {
                     $this->events[$date][] = $event;
                 }
             }
         }
     }
 
-    public function getEventsOfDate($date)
+    /** @return list<object> The events of the date, empty if there are none */
+    public function getEventsOfDate(string $date): array
     {
-        if (isset($this->events[$date])) {
-            return $this->events[$date];
-        }
+        return $this->events[$date] ?? [];
     }
 
-    public function getDatesIncludingBetweenDates($startDate, $endDate)
+    /**
+     * @return list<string>
+     */
+    public function getDatesIncludingBetweenDates(?string $startDate, ?string $endDate): array
     {
         $startDate = (string) $startDate;
         $endDate = (string) $endDate;
 
         $dates = [];
         $dates[] = $startDate;
-        $currentDate = $startDate;
+        $date = $startDate;
 
-        while ($currentDate < $endDate) {
-            $currentDate = date('Y-m-d', strtotime('+1 day', strtotime($currentDate)));
-            $dates[] = $currentDate;
+        while ($date < $endDate) {
+            $timestamp = strtotime($date);
+            $nextTimestamp = $timestamp === false ? false : strtotime('+1 day', $timestamp);
+
+            // An invalid date would otherwise never reach the end date
+            if ($nextTimestamp === false) {
+                break;
+            }
+
+            $date = date('Y-m-d', $nextTimestamp);
+            $dates[] = $date;
         }
 
         return $dates;

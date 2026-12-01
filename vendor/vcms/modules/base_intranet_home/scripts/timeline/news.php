@@ -17,41 +17,50 @@ You should have received a copy of the GNU General Public License
 along with VCMS. If not, see <http://www.gnu.org/licenses/>.
 */
 
-if (!is_object($libGlobal) || !$libAuth->isLoggedin()) {
+use vcms\LibAuth;
+use vcms\LibDb;
+use vcms\LibIcon;
+use vcms\LibString;
+use vcms\LibTime;
+use vcms\LibValue;
+
+if (!defined('VCMS') || !LibAuth::isLoggedin()) {
     exit();
 }
 
-
 class LibNewsTimelineEvent extends \vcms\timeline\LibTimelineEvent
 {
-    public function getBadgeClass()
+    public function getBadgeClass(): string
     {
         return 'news';
     }
 
-    public function getBadgeIcon()
+    public function getBadgeIcon(): string
     {
-        return '<i class="fa fa-newspaper-o" aria-hidden="true"></i>';
+        return LibIcon::get('newspaper');
     }
 }
 
+/** @param array<mixed> $period */
+function addNewsTimelineEvents(\vcms\timeline\LibTimelineEventSet $timeline, array $period): void
+{
+    $stmt = LibDb::prepare('SELECT mod_news_kategorie.bezeichnung, mod_news_news.eingabedatum, mod_news_news.id, mod_news_news.text, mod_news_news.betroffenesmitglied, mod_news_news.autor FROM mod_news_news LEFT JOIN mod_news_kategorie ON mod_news_news.kategorieid=mod_news_kategorie.id WHERE DATEDIFF(mod_news_news.eingabedatum, :semesterstart) >= 0 AND DATEDIFF(mod_news_news.eingabedatum, :semesterende) <= 0 ORDER BY mod_news_news.eingabedatum DESC');
+    $stmt->bindValue(':semesterstart', $period[0]);
+    $stmt->bindValue(':semesterende', $period[1]);
+    $stmt->execute();
 
-$stmt = $libDb->prepare('SELECT mod_news_kategorie.bezeichnung, mod_news_news.eingabedatum, mod_news_news.id, mod_news_news.text, mod_news_news.betroffenesmitglied, mod_news_news.autor FROM mod_news_news LEFT JOIN mod_news_kategorie ON mod_news_news.kategorieid=mod_news_kategorie.id WHERE DATEDIFF(mod_news_news.eingabedatum, :semesterstart) >= 0 AND DATEDIFF(mod_news_news.eingabedatum, :semesterende) <= 0 ORDER BY mod_news_news.eingabedatum DESC');
-$stmt->bindValue(':semesterstart', $period[0]);
-$stmt->bindValue(':semesterende', $period[1]);
-$stmt->execute();
+    while ($row = $stmt->fetch(PDO::FETCH_ASSOC)) {
+        $url = 'index.php?pid=intranet_news&amp;semester=' . LibTime::getSemesterNameAtDate(LibValue::text($row['eingabedatum'])) . '#' . $row['id'];
 
-while ($row = $stmt->fetch(PDO::FETCH_ASSOC)) {
-    $url = 'index.php?pid=intranet_news&amp;semester=' .$libTime->getSemesterNameAtDate($row['eingabedatum']). '#' .$row['id'];
+        $event = new LibNewsTimelineEvent();
 
-    $timelineEvent = new LibNewsTimelineEvent();
+        $event->setTitle(LibValue::text($row['bezeichnung']));
+        $event->setDatetime(LibValue::text($row['eingabedatum']));
+        $event->setDescription('<p>' . nl2br(LibString::protectXSS((string) $row['text'])) . '</p>');
+        $event->setAuthorId(LibValue::id($row['autor']));
+        $event->setReferencedPersonId(LibValue::id($row['betroffenesmitglied']));
+        $event->setUrl($url);
 
-    $timelineEvent->setTitle($row['bezeichnung']);
-    $timelineEvent->setDatetime($row['eingabedatum']);
-    $timelineEvent->setDescription(nl2br($libString->protectXSS((string) $row['text'])));
-    $timelineEvent->setAuthorId($row['autor']);
-    $timelineEvent->setReferencedPersonId($row['betroffenesmitglied']);
-    $timelineEvent->setUrl($url);
-
-    $timelineEventSet->addEvent($timelineEvent);
+        $timeline->addEvent($event);
+    }
 }

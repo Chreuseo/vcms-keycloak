@@ -1,110 +1,93 @@
 <?php
+
+use vcms\LibAssociation;
+use vcms\LibAuth;
+use vcms\LibGenericStorage;
+use vcms\LibGlobal;
+use vcms\LibModuleHandler;
+use vcms\LibRequest;
+use vcms\LibString;
+use vcms\LibSystemConfig;
+use vcms\LibWebMcp;
+
+/*
+* Values of LibConfig are plain text; older configuration files may still hold HTML entities, which
+* are decoded first so that they are not escaped twice
+*/
+$escapeConfigValue = static fn(?string $value): string => LibString::protectXSS(html_entity_decode((string) $value, ENT_QUOTES | ENT_HTML5, 'UTF-8'));
 echo '<!DOCTYPE html>' . PHP_EOL;
 echo '<html lang="de">' . PHP_EOL;
 echo '  <head prefix="og: http://ogp.me/ns# fb: http://ogp.me/ns/fb# business: http://ogp.me/ns/business#">' . PHP_EOL;
 echo '    <meta charset="utf-8" />' . PHP_EOL;
-echo '    <meta http-equiv="X-UA-Compatible" content="IE=edge" />' . PHP_EOL;
-echo '    <meta name="viewport" content="width=device-width,initial-scale=1,shrink-to-fit=no"/>' . PHP_EOL;
-echo '    <title>' .$libGlobal->getPageTitle(). '</title>' . PHP_EOL;
-echo '    <meta name="description" content="' .$libConfig->seiteBeschreibung. '" />' . PHP_EOL;
-echo '    <meta name="keywords" content="' .$libConfig->seiteKeywords. '" />' . PHP_EOL;
-echo '    <link rel="stylesheet" href="vendor/bootstrap/css/bootstrap.min.css" />' . PHP_EOL;
-echo '    <link rel="stylesheet" href="vendor/fonts/font-awesome/css/font-awesome.min.css" />' . PHP_EOL;
-echo '    <link rel="stylesheet" href="vendor/fonts/libre-franklin/css/libre-franklin.css" />' . PHP_EOL;
-echo '    <link rel="stylesheet" href="vendor/hover/hover-min.css" />' . PHP_EOL;
-echo '    <link rel="stylesheet" href="vendor/vcms/styles/bootstrap-override.css" />' . PHP_EOL;
-echo '    <link rel="stylesheet" href="vendor/vcms/styles/screen.css" />' . PHP_EOL;
-echo '    <link rel="stylesheet" href="vendor/vcms/styles/calendar/calendar.css" />' . PHP_EOL;
-echo '    <link rel="stylesheet" href="vendor/vcms/styles/event/event.css" />' . PHP_EOL;
-echo '    <link rel="stylesheet" href="vendor/vcms/styles/image/image.css" />' . PHP_EOL;
-echo '    <link rel="stylesheet" href="vendor/vcms/styles/navigation/navigation.css" />' . PHP_EOL;
-echo '    <link rel="stylesheet" href="vendor/vcms/styles/person/person.css" />' . PHP_EOL;
-echo '    <link rel="stylesheet" href="vendor/vcms/styles/timeline/timeline.css" />' . PHP_EOL;
-echo '    <link rel="stylesheet" href="custom/styles/screen.css" />' . PHP_EOL;
-echo '    <link rel="canonical" href="' .$libGlobal->getPageCanonicalUrl(). '"/>' . PHP_EOL;
-echo '    <script src="vendor/jquery/jquery.min.js"></script>' . PHP_EOL;
-echo '    <script src="vendor/bootstrap/js/bootstrap.min.js"></script>' . PHP_EOL;
-echo '    <script src="vendor/scrollreveal/scrollreveal.min.js"></script>' . PHP_EOL;
-echo '    <script src="vendor/vcms/styles/gallery/modal.js"></script>' . PHP_EOL;
-echo '    <script src="vendor/vcms/styles/screen.js"></script>' . PHP_EOL;
+echo '    <meta name="viewport" content="width=device-width,initial-scale=1"/>' . PHP_EOL;
+echo '    <title>' . LibString::protectXSS(LibGlobal::getPageTitle()) . '</title>' . PHP_EOL;
+echo '    <meta name="description" content="' . $escapeConfigValue(LibSystemConfig::get()->seiteBeschreibung) . '" />' . PHP_EOL;
 
-// Bei aktivem Keycloak: Hash-Token automatisch an Server posten und Fehler anzeigen
-if(isset($libConfig->keycloakEnabled) && $libConfig->keycloakEnabled){
-	echo "    <script>\n";
-	echo "    (function(){\n";
-	echo "      try {\n";
-	echo "        if(window.location.hash){\n";
-	echo "          var hash = window.location.hash.substring(1);\n";
-	echo "          var params = {};\n";
-	echo "          hash.split('&').forEach(function(p){ var parts=p.split('='); if(parts.length===2){ params[decodeURIComponent(parts[0])] = decodeURIComponent(parts[1]); } });\n";
-	echo "          if(params['access_token']){\n";
-	echo "            if(window.history && window.history.replaceState){ window.history.replaceState(null, document.title, window.location.pathname + window.location.search); }\n";
-	echo "            var f = document.createElement('form'); f.method='POST'; f.action=window.location.pathname + window.location.search;\n";
-	echo "            var inp = document.createElement('input'); inp.type='hidden'; inp.name='kc_token'; inp.value=params['access_token']; f.appendChild(inp);\n";
-	echo "            document.body.appendChild(f); f.submit();\n";
-	echo "          } else if(params['error']){\n";
-	echo "            // Fehler sichtbar machen\n";
-	echo "            var wrap = document.getElementById('container') || document.body;\n";
-	echo "            var d = document.createElement('div'); d.className='alert alert-warning';\n";
-	echo "            var msg = 'Single Sign-On Fehler: ' + params['error'] + (params['error_description'] ? ' – ' + params['error_description'] : '');\n";
-	echo "            d.textContent = msg;\n";
-	echo "            wrap.insertBefore(d, wrap.firstChild);\n";
-	echo "          }\n";
-	echo "        }\n";
-	echo "      } catch(e){}\n";
-	echo "    })();\n";
-	echo "    </script>\n";
+// The regular weight is needed for the first text; preloading it avoids a late swap of the font
+echo '    <link rel="preload" href="vendor/fonts/libre-franklin/fonts/libre-franklin-v2-latin-regular.woff2" as="font" type="font/woff2" crossorigin />' . PHP_EOL;
+echo '    <link rel="stylesheet" href="' . LibString::addCacheVersion('vendor/fonts/libre-franklin/css/libre-franklin.css') . '" />' . PHP_EOL;
+echo '    <link rel="stylesheet" href="' . LibString::addCacheVersion('vendor/vcms/styles/vcms.css') . '" />' . PHP_EOL;
+
+// The installation styles, imported into the layer components by custom.css
+echo '    <link rel="stylesheet" href="' . LibString::addCacheVersion('vendor/vcms/styles/custom.css') . '" />' . PHP_EOL;
+echo '    <link rel="canonical" href="' . LibString::protectXSS(LibGlobal::getPageCanonicalUrl()) . '"/>' . PHP_EOL;
+
+// Deferred, so that they do not block rendering; both initialize once the document is parsed
+echo '    <script src="' . LibString::addCacheVersion('vendor/vcms/styles/gallery/modal.js') . '" defer></script>' . PHP_EOL;
+echo '    <script src="' . LibString::addCacheVersion('vendor/vcms/styles/screen.js') . '" defer></script>' . PHP_EOL;
+
+// The WebMCP tools are only requested by browsers that provide a model context
+$webMcpIncludeIds = LibWebMcp::getIncludeIds();
+
+if (count($webMcpIncludeIds) > 0) {
+    echo '    <script id="webmcp-tools" type="application/json">' . json_encode($webMcpIncludeIds, JSON_HEX_TAG | JSON_THROW_ON_ERROR) . '</script>' . PHP_EOL;
+    echo '    <script src="' . LibString::addCacheVersion('vendor/vcms/styles/webmcp.js') . '" defer></script>' . PHP_EOL;
 }
 
-if (is_array($libGlobal->module->getHeaderStrings())) {
-	foreach ($libGlobal->module->getHeaderStrings() as $headerString) {
-		echo '    ' . $headerString . PHP_EOL;
-	}
+foreach (LibRequest::getModule()?->getHeaderStrings() ?? [] as $headerString) {
+    echo '    ' . $headerString . PHP_EOL;
 }
 
-/*
-* robots
-*/
-if($libGlobal->page->hasAccessRestriction()){
-	echo '    <meta name="robots" content="noindex, nofollow, noarchive" />' . PHP_EOL;
+// Without a page the request is treated as internal
+if (LibRequest::getPage()?->hasAccessRestriction() ?? true) {
+    echo '    <meta name="robots" content="noindex, nofollow, noarchive" />' . PHP_EOL;
 } else {
-	echo '    <meta name="robots" content="index, follow, noarchive" />' . PHP_EOL;
+    echo '    <meta name="robots" content="index, follow, noarchive" />' . PHP_EOL;
+    // Public pages describe the association, so that pages such as events can reference it by its id
+    echo '    <script type="application/ld+json">' . json_encode(LibAssociation::getAssociationSchema(), JSON_HEX_TAG | JSON_HEX_AMP | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE | JSON_THROW_ON_ERROR) . '</script>' . PHP_EOL;
 }
 
-/*
-* Opengraph / Facebook meta data
-*/
-if($libGenericStorage->loadValue('base_core', 'facebook_appid')){
-	echo '    <meta property="fb:app_id" content="' .$libGenericStorage->loadValue('base_core', 'facebook_appid'). '"/>' . PHP_EOL;
+if (LibGenericStorage::loadValue('base_core', 'facebook_appid')) {
+    echo '    <meta property="fb:app_id" content="' . LibString::protectXSS((string) LibGenericStorage::loadValue('base_core', 'facebook_appid')) . '"/>' . PHP_EOL;
 }
 
 echo '    <meta property="og:type" content="business.business"/>' . PHP_EOL;
-echo '    <meta property="og:url" content="' .$libGlobal->getPageOgUrl(). '"/>' . PHP_EOL;
-echo '    <meta property="og:title" content="' .$libGlobal->getPageTitle(). '"/>' . PHP_EOL;
-echo '    <meta property="og:image" content="' .$libGlobal->getPageOgImageUrl(). '"/>' . PHP_EOL;
-echo '    <meta property="og:image:type" content="image/jpeg" />' . PHP_EOL;
-echo '    <meta property="og:image:height" content="265"/>' . PHP_EOL;
-echo '    <meta property="og:image:width" content="265"/>' . PHP_EOL;
-echo '    <meta property="og:site_name" content="' .$libGlobal->getSiteUrlAuthority(). '"/>' . PHP_EOL;
-echo '    <meta property="og:description" content="' .$libConfig->seiteBeschreibung. '"/>' . PHP_EOL;
-echo '    <meta property="business:contact_data:street_address" content="' .$libConfig->verbindungStrasse. '"/>' . PHP_EOL;
-echo '    <meta property="business:contact_data:locality" content="' .$libConfig->verbindungOrt. '"/>' . PHP_EOL;
-echo '    <meta property="business:contact_data:postal_code" content="' .$libConfig->verbindungPlz. '"/>' . PHP_EOL;
-echo '    <meta property="business:contact_data:country_name" content="' .$libConfig->verbindungLand. '"/>' . PHP_EOL;
+echo '    <meta property="og:url" content="' . LibString::protectXSS(LibGlobal::getPageOgUrl()) . '"/>' . PHP_EOL;
+echo '    <meta property="og:title" content="' . LibString::protectXSS(LibGlobal::getPageTitle()) . '"/>' . PHP_EOL;
+echo '    <meta property="og:image" content="' . LibString::protectXSS(LibGlobal::getPageOgImageUrl()) . '"/>' . PHP_EOL;
 
-$analyticsFilePath = $libFilesystem->getAbsolutePath('custom/analyticstracking.php');
+// Type and size of the image as it is, as installations replace it with their own
+$ogImageSize = is_file('custom/styles/og_image.jpg') ? getimagesize('custom/styles/og_image.jpg') : false;
 
-if(is_file($analyticsFilePath) && !$libAuth->isLoggedin()){
-	include_once($analyticsFilePath);
+if ($ogImageSize !== false) {
+    echo '    <meta property="og:image:type" content="' . LibString::protectXSS($ogImageSize['mime']) . '" />' . PHP_EOL;
+    echo '    <meta property="og:image:width" content="' . $ogImageSize[0] . '"/>' . PHP_EOL;
+    echo '    <meta property="og:image:height" content="' . $ogImageSize[1] . '"/>' . PHP_EOL;
 }
 
+echo '    <meta property="og:site_name" content="' . LibString::protectXSS(LibGlobal::getSiteUrlAuthority()) . '"/>' . PHP_EOL;
+echo '    <meta property="og:description" content="' . $escapeConfigValue(LibSystemConfig::get()->seiteBeschreibung) . '"/>' . PHP_EOL;
+echo '    <meta property="business:contact_data:street_address" content="' . $escapeConfigValue(LibSystemConfig::get()->verbindungStrasse) . '"/>' . PHP_EOL;
+echo '    <meta property="business:contact_data:locality" content="' . $escapeConfigValue(LibSystemConfig::get()->verbindungOrt) . '"/>' . PHP_EOL;
+echo '    <meta property="business:contact_data:postal_code" content="' . $escapeConfigValue(LibSystemConfig::get()->verbindungPlz) . '"/>' . PHP_EOL;
+echo '    <meta property="business:contact_data:country_name" content="' . $escapeConfigValue(LibSystemConfig::get()->verbindungLand) . '"/>' . PHP_EOL;
 echo '  </head>' . PHP_EOL;
 echo '  <body>' . PHP_EOL;
 
-$libMenuRenderer = new \vcms\LibMenuRenderer();
-$libMenuRenderer->printNavbar($libMenuInternet, $libMenuIntranet, $libMenuAdministration, $libGlobal->pid, $libAuth->getGruppe(), $libAuth->getAemter());
+$menuRenderer = new \vcms\LibMenuRenderer();
+$menuRenderer->printNavbar(LibModuleHandler::getMenuInternet(), LibModuleHandler::getMenuIntranet(), LibModuleHandler::getMenuAdministration(), LibRequest::getPid(), LibAuth::getGroup(), LibAuth::getOffices());
 
-if($libGlobal->page->isContainerEnabled()){
-	echo '    <main id="content">' . PHP_EOL;
-	echo '      <div id="container" class="container">' . PHP_EOL;
+if (LibRequest::getPage()?->isContainerEnabled() ?? true) {
+    echo '    <main id="content">' . PHP_EOL;
+    echo '      <div id="container" class="ui-container flex flex-col gap-8 pt-8">' . PHP_EOL;
 }

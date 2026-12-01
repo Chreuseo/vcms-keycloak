@@ -19,26 +19,39 @@ along with VCMS. If not, see <http://www.gnu.org/licenses/>.
 
 namespace vcms\genealogy;
 
+use vcms\LibValue;
+
 class LibGenealogy
 {
-    public $retstr;
+    /**
+     * @var string
+     */
+    public ?string $retstr = null;
 
-    public function __construct($root, $depth, $memberId)
+    /** @param array<mixed> $ancestorIds */
+    public function __construct(int|string|null $root, int $depth, int|string|null $memberId, array $ancestorIds = [])
     {
         $retstr = '';
-        $genealogyRoot = new LibGenealogyElement($root, $memberId);
-        $retstr .= $genealogyRoot->getString($depth);
-        $leibsoehne = $genealogyRoot->searchLeibSoehne();
+        $element = new LibGenealogyElement($root, $memberId);
+        $retstr .= $element->getString($depth);
+        $leibsoehne = $element->searchLeibSoehne();
+
+        // Do not descend into an ancestor again, because the leibmitglied references may form a cycle
+        $ancestorIds[] = $root;
 
         for ($i = 0; $i < count($leibsoehne); $i++) {
-            $genealogy = new LibGenealogy($leibsoehne[$i], $depth + 1, $memberId);
+            if (in_array($leibsoehne[$i], $ancestorIds)) {
+                continue;
+            }
+
+            $genealogy = new LibGenealogy(LibValue::id($leibsoehne[$i]), $depth + 1, $memberId, $ancestorIds);
             $retstr .= $genealogy->getString();
         }
 
         $this->retstr = $retstr;
     }
 
-    public function getString()
+    public function getString(): ?string
     {
         return $this->retstr;
     }

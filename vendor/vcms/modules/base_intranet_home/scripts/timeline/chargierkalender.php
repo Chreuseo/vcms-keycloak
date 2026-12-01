@@ -17,129 +17,130 @@ You should have received a copy of the GNU General Public License
 along with VCMS. If not, see <http://www.gnu.org/licenses/>.
 */
 
-if (!is_object($libGlobal) || !$libAuth->isLoggedin()) {
+use vcms\LibAssociation;
+use vcms\LibAuth;
+use vcms\LibDb;
+use vcms\LibIcon;
+use vcms\LibPerson;
+use vcms\LibRequest;
+use vcms\LibString;
+use vcms\LibTime;
+use vcms\LibValue;
+
+if (!defined('VCMS') || !LibAuth::isLoggedin()) {
     exit();
 }
 
-
-/*
-* actions
-*/
-
-if (isset($_POST["chargierCalendarChangeRegistrationState"]) && $_POST["chargierCalendarChangeRegistrationState"] != "" && isset($_POST['chargierveranstaltungid']) && $_POST['chargierveranstaltungid'] != "") {
-    $stmt = $libDb->prepare("SELECT * FROM mod_chargierkalender_veranstaltung WHERE id=:id");
-    $stmt->bindValue(':id', $_POST['chargierveranstaltungid'], PDO::PARAM_INT);
+if (isset($_POST['registration']) && $_POST['registration'] != '' && isset($_POST['chargierveranstaltung']) && $_POST['chargierveranstaltung'] != '') {
+    $stmt = LibDb::prepare('SELECT id, datum FROM mod_chargierkalender_veranstaltung WHERE id=:id');
+    $stmt->bindValue(':id', $_POST['chargierveranstaltung'], PDO::PARAM_INT);
     $stmt->execute();
     $row = $stmt->fetch(PDO::FETCH_ASSOC);
 
-    // event in future?
-    if (@date("Y-m-d H:i:s") <= $row["datum"]) {
-        if ($_POST["chargierCalendarChangeRegistrationState"] == "register") {
-            $stmt = $libDb->prepare("INSERT IGNORE INTO mod_chargierkalender_teilnahme (chargierveranstaltung, mitglied) VALUES (:chargierveranstaltung, :mitglied)");
-            $stmt->bindValue(':chargierveranstaltung', $_POST['chargierveranstaltungid'], PDO::PARAM_INT);
-            $stmt->bindValue(':mitglied', $libAuth->getId(), PDO::PARAM_INT);
+    // Registrations can only be changed for future events
+    if (is_array($row) && @date('Y-m-d H:i:s') <= $row['datum']) {
+        if ($_POST['registration'] == 'register') {
+            $stmt = LibDb::prepare('INSERT IGNORE INTO mod_chargierkalender_teilnahme (chargierveranstaltung, mitglied) VALUES (:chargierveranstaltung, :mitglied)');
+            $stmt->bindValue(':chargierveranstaltung', $_POST['chargierveranstaltung'], PDO::PARAM_INT);
+            $stmt->bindValue(':mitglied', LibAuth::getId(), PDO::PARAM_INT);
             $stmt->execute();
         } else {
-            $stmt = $libDb->prepare("DELETE FROM mod_chargierkalender_teilnahme WHERE chargierveranstaltung=:chargierveranstaltung AND mitglied=:mitglied");
-            $stmt->bindValue(':chargierveranstaltung', $_POST['chargierveranstaltungid'], PDO::PARAM_INT);
-            $stmt->bindValue(':mitglied', $libAuth->getId(), PDO::PARAM_INT);
+            $stmt = LibDb::prepare('DELETE FROM mod_chargierkalender_teilnahme WHERE chargierveranstaltung=:chargierveranstaltung AND mitglied=:mitglied');
+            $stmt->bindValue(':chargierveranstaltung', $_POST['chargierveranstaltung'], PDO::PARAM_INT);
+            $stmt->bindValue(':mitglied', LibAuth::getId(), PDO::PARAM_INT);
             $stmt->execute();
         }
     }
 }
 
-
-/*
-* output
-*/
-
 class LibChargiereventTimelineEvent extends \vcms\timeline\LibTimelineEvent
 {
-    public function getBadgeClass()
+    public function getBadgeClass(): string
     {
         return 'chargierevent';
     }
 
-    public function getBadgeIcon()
+    public function getBadgeIcon(): string
     {
-        return '<i class="fa fa-flag" aria-hidden="true"></i>';
+        return LibIcon::get('flag');
     }
 }
 
+/** @param array<mixed> $period */
+function addChargiereventTimelineEvents(\vcms\timeline\LibTimelineEventSet $timeline, array $period, int|string|null $limit): void
+{
+    $stmt = LibDb::prepare('SELECT id, datum, verein, beschreibung FROM mod_chargierkalender_veranstaltung WHERE DATEDIFF(datum, :semesterstart) >= 0 AND DATEDIFF(datum, :semesterende) <= 0 AND DATEDIFF(datum, NOW()) >= 0 AND DATEDIFF(datum, NOW()) <= :zeitraumlimit ORDER BY datum');
+    $stmt->bindValue(':semesterstart', $period[0]);
+    $stmt->bindValue(':semesterende', $period[1]);
+    $stmt->bindValue(':zeitraumlimit', $limit, PDO::PARAM_INT);
+    $stmt->execute();
 
-$stmt = $libDb->prepare('SELECT id, datum, verein, beschreibung FROM mod_chargierkalender_veranstaltung WHERE DATEDIFF(datum, :semesterstart) >= 0 AND DATEDIFF(datum, :semesterende) <= 0 AND DATEDIFF(datum, NOW()) >= 0 AND DATEDIFF(datum, NOW()) <= :zeitraumlimit ORDER BY datum');
-$stmt->bindValue(':semesterstart', $period[0]);
-$stmt->bindValue(':semesterende', $period[1]);
-$stmt->bindValue(':zeitraumlimit', $periodLimit, PDO::PARAM_INT);
-$stmt->execute();
+    while ($row = $stmt->fetch(PDO::FETCH_ASSOC)) {
+        $stmt2 = LibDb::prepare('SELECT COUNT(*) AS number FROM mod_chargierkalender_teilnahme WHERE mitglied=:mitglied AND chargierveranstaltung=:chargierveranstaltung');
+        $stmt2->bindValue(':mitglied', LibAuth::getId(), PDO::PARAM_INT);
+        $stmt2->bindValue(':chargierveranstaltung', $row['id'], PDO::PARAM_INT);
+        $stmt2->execute();
+        $isRegistered = LibDb::fetchValue($stmt2, 'number');
 
-while ($row = $stmt->fetch(PDO::FETCH_ASSOC)) {
-    $stmt2 = $libDb->prepare("SELECT COUNT(*) AS number FROM mod_chargierkalender_teilnahme WHERE mitglied=:mitglied AND chargierveranstaltung=:chargierveranstaltung");
-    $stmt2->bindValue(':mitglied', $libAuth->getId(), PDO::PARAM_INT);
-    $stmt2->bindValue(':chargierveranstaltung', $row['id'], PDO::PARAM_INT);
-    $stmt2->execute();
-    $stmt2->bindColumn('number', $isRegistered);
-    $stmt2->fetch();
+        $title = 'Chargieren bei ';
+        $url = 'index.php?pid=intranet_chargierkalender&amp;semester=' . LibTime::getSemesterNameAtDate(LibValue::text($row['datum'])) . '#t' . $row['id'];
+        $form = '';
+        $description = '';
 
-    $title = 'Chargieren bei ';
-    $url = 'index.php?pid=intranet_chargierkalender&amp;semester=' .$libTime->getSemesterNameAtDate($row['datum']). '#t' .$row['id'];
-    $form = '';
-    $description = '';
-
-    if (isset($row['verein']) && is_numeric($row['verein'])) {
-        $title .= $libAssociation->getAssociationNameString($row['verein']);
-    } else {
-        $title .= $row['beschreibung'];
-    }
-
-    if (date('Y-m-d H:i:s') < $row['datum']) {
-        $form .= '<form action="index.php?pid=intranet_home" method="post">';
-        $form .= '<input type="hidden" name="chargierveranstaltungid" value="' .$row['id']. '" />';
-        $form .= '<input type="hidden" name="semester" value="' .$libGlobal->semester. '" />';
-
-        if ($isRegistered) {
-            $form .= '<input type="hidden" name="chargierCalendarChangeRegistrationState" value="unregister" />';
-            $form .= '<button type="submit" class="btn btn-outline-secondary btn-sm">';
-            $form .= '<i class="fa fa-check-square-o" aria-hidden="true"></i> Abmelden';
-            $form .= '</button>';
+        if (isset($row['verein']) && LibString::isDigits($row['verein'])) {
+            $title .= LibAssociation::getAssociationNameString($row['verein']);
         } else {
-            $form .= '<input type="hidden" name="chargierCalendarChangeRegistrationState" value="register" />';
-            $form .= '<button type="submit" class="btn btn-outline-secondary btn-sm">';
-            $form .= '<i class="fa fa-square-o" aria-hidden="true"></i> Anmelden';
-            $form .= '</button>';
+            $title .= $row['beschreibung'];
         }
 
-        $form .= '</form>';
-    } else {
-        if ($isRegistered) {
-            $description .= '<i class="fa fa-check-square-o" aria-hidden="true"></i> angemeldet';
+        if (date('Y-m-d H:i:s') < $row['datum']) {
+            $form .= '<form action="index.php?pid=intranet_home" method="post">';
+            $form .= '<input type="hidden" name="chargierveranstaltung" value="' . $row['id'] . '" />';
+            $form .= '<input type="hidden" name="semester" value="' . LibRequest::getSemester() . '" />';
+
+            if ($isRegistered) {
+                $form .= '<input type="hidden" name="registration" value="unregister" />';
+                $form .= '<button type="submit" class="ui-btn ui-btn-outline-secondary ui-btn-sm">';
+                $form .= LibIcon::get('square-check-big') . ' Abmelden';
+                $form .= '</button>';
+            } else {
+                $form .= '<input type="hidden" name="registration" value="register" />';
+                $form .= '<button type="submit" class="ui-btn ui-btn-outline-secondary ui-btn-sm">';
+                $form .= LibIcon::get('square') . ' Anmelden';
+                $form .= '</button>';
+            }
+
+            $form .= '</form>';
+        } else {
+            if ($isRegistered) {
+                $description .= '<p>' . LibIcon::get('square-check-big') . ' angemeldet</p>';
+            }
         }
+
+        $stmt3 = LibDb::prepare('SELECT mitglied FROM mod_chargierkalender_teilnahme WHERE chargierveranstaltung=:chargierveranstaltung');
+        $stmt3->bindValue(':chargierveranstaltung', $row['id'], PDO::PARAM_INT);
+        $stmt3->execute();
+
+        $attendees = [];
+
+        while ($row3 = $stmt3->fetch(PDO::FETCH_ASSOC)) {
+            $attendee = '<a href="index.php?pid=intranet_person&amp;id=' . $row3['mitglied'] . '">';
+            $attendee .= LibString::protectXSS(LibPerson::getNameString(LibValue::id($row3['mitglied']), 8));
+            $attendee .= '</a>';
+
+            $attendees[] = $attendee;
+        }
+
+        if (count($attendees) > 0) {
+            $description .= '<p>' . implode(', ', $attendees) . '</p>';
+        }
+
+        $event = new LibChargiereventTimelineEvent();
+        $event->setTitle($title);
+        $event->setDatetime(LibValue::text($row['datum']));
+        $event->setUrl($url);
+        $event->setDescription($description);
+        $event->setForm($form);
+        $timeline->addEvent($event);
     }
-
-    /*
-    * attendees
-    */
-    $stmt3 = $libDb->prepare("SELECT mitglied FROM mod_chargierkalender_teilnahme WHERE chargierveranstaltung=:chargierveranstaltung");
-    $stmt3->bindValue(':chargierveranstaltung', $row['id'], PDO::PARAM_INT);
-    $stmt3->execute();
-
-    $attendees = [];
-
-    while ($row3 = $stmt3->fetch(PDO::FETCH_ASSOC)) {
-        $attendee = '<a href="index.php?pid=intranet_person&amp;id=' .$row3['mitglied']. '">';
-        $attendee .= $libString->protectXSS($libPerson->getNameString($row3['mitglied'], 8));
-        $attendee .= '</a>';
-
-        $attendees[] = $attendee;
-    }
-
-    $description .= '<p class="mb-4">' .implode(', ', $attendees). '</p>';
-
-    $timelineEvent = new LibChargiereventTimelineEvent();
-    $timelineEvent->setTitle($title);
-    $timelineEvent->setDatetime($row['datum']);
-    $timelineEvent->setUrl($url);
-    $timelineEvent->setDescription($description);
-    $timelineEvent->setForm($form);
-    $timelineEventSet->addEvent($timelineEvent);
 }

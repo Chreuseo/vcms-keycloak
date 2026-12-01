@@ -20,27 +20,28 @@ along with VCMS. If not, see <http://www.gnu.org/licenses/>.
 namespace vcms\genealogy;
 
 use PDO;
+use vcms\LibDb;
+use vcms\LibString;
+use vcms\LibValue;
 
 class LibGenealogyElement
 {
-    public $leibvater;
-    public $id;
-    public $memberId;
-    public $title;
-    public $firstName;
-    public $prefix;
-    public $lastName;
-    public $suffix;
-    public $group;
+    public int|string|null $leibvater = null;
+    public int|string|null $id = null;
+    public int|string|null $memberId = null;
+    public ?string $title = null;
+    public ?string $firstName = null;
+    public ?string $prefix = null;
+    public ?string $lastName = null;
+    public ?string $suffix = null;
+    public ?string $group = null;
 
-    public function __construct($id, $memberId)
+    public function __construct(int|string|null $id, int|string|null $memberId)
     {
-        global $libDb;
-
         $this->id = $id;
         $this->memberId = $memberId;
 
-        $stmt = $libDb->prepare('SELECT leibmitglied, titel, vorname, praefix, name, suffix, gruppe FROM base_person WHERE id=:id');
+        $stmt = LibDb::prepare('SELECT leibmitglied, titel, vorname, praefix, name, suffix, gruppe FROM base_person WHERE id=:id');
         $stmt->bindValue(':id', $id, PDO::PARAM_INT);
         $stmt->execute();
         $row = $stmt->fetch(PDO::FETCH_ASSOC);
@@ -49,30 +50,35 @@ class LibGenealogyElement
             return;
         }
 
-        $this->leibvater = $row['leibmitglied'];
-        $this->title = $row['titel'];
-        $this->firstName = $row['vorname'];
-        $this->prefix = $row['praefix'];
-        $this->lastName = $row['name'];
-        $this->suffix = $row['suffix'];
-        $this->group = $row['gruppe'];
+        $this->leibvater = LibValue::id($row['leibmitglied']);
+        $this->title = LibValue::text($row['titel']);
+        $this->firstName = LibValue::text($row['vorname']);
+        $this->prefix = LibValue::text($row['praefix']);
+        $this->lastName = LibValue::text($row['name']);
+        $this->suffix = LibValue::text($row['suffix']);
+        $this->group = LibValue::text($row['gruppe']);
     }
 
-    public function searchFirstLeibvater()
+    public function searchFirstLeibvater(): int|string|null
     {
-        if ($this->leibvater != '') {
-            $leibvaterElement = new LibGenealogyElement($this->leibvater, '');
-            return $leibvaterElement->searchFirstLeibvater();
-        } else {
-            return $this->id;
+        // Track visited ids, because the leibmitglied references may form a cycle
+        $visited = [$this->id];
+        $element = $this;
+
+        while ($element->leibvater != '' && !in_array($element->leibvater, $visited)) {
+            $visited[] = $element->leibvater;
+            $element = new LibGenealogyElement($element->leibvater, '');
         }
+
+        return $element->id;
     }
 
-    public function searchLeibSoehne()
+    /**
+     * @return mixed[]
+     */
+    public function searchLeibSoehne(): array
     {
-        global $libDb;
-
-        $stmt = $libDb->prepare('SELECT id FROM base_person WHERE leibmitglied=:leibmitglied');
+        $stmt = LibDb::prepare('SELECT id FROM base_person WHERE leibmitglied=:leibmitglied');
         $stmt->bindValue(':leibmitglied', $this->id, PDO::PARAM_INT);
         $stmt->execute();
 
@@ -85,10 +91,8 @@ class LibGenealogyElement
         return $leibsoehne;
     }
 
-    public function getString($depth)
+    public function getString(int $depth): string
     {
-        global $libString;
-
         $retstr = '';
 
         for ($i = 0; $i < $depth - 1; $i++) {
@@ -99,35 +103,35 @@ class LibGenealogyElement
             $retstr .= '&#124;-';
         }
 
-        $retstr .= '<a href="index.php?pid=intranet_person&amp;id=' .$this->id. '">';
-        $retstr .= '<span style="';
+        $retstr .= '<a href="index.php?pid=intranet_person&amp;id=' . $this->id . '">';
+        $retstr .= '<span class="';
 
         if ($this->id == $this->memberId) {
-            $retstr .= 'background-color:red;';
+            $retstr .= 'bg-[#ff0000] ';
         }
 
         if ($this->group == 'B' || $this->group == 'F') {
-            $retstr .= 'color:#0000FF';
+            $retstr .= 'text-[#0000ff]';
         } elseif ($this->group == 'P') {
-            $retstr .= 'color:#000000';
+            $retstr .= 'text-[#000000]';
         } elseif ($this->group == 'T') {
-            $retstr .= 'color:#660000';
+            $retstr .= 'text-[#660000]';
         } elseif ($this->group == 'X') {
-            $retstr .= 'color:#C0C0C0';
+            $retstr .= 'text-[#c0c0c0]';
         } else {
-            $retstr .= 'color:#669933';
+            $retstr .= 'text-[#669933]';
         }
 
         $retstr .= '">';
 
         if ($this->title != '') {
-            $retstr .= $libString->protectXSS((string) $this->title). ' ';
+            $retstr .= LibString::protectXSS((string) $this->title) . ' ';
         }
 
-        $retstr .= $libString->protectXSS((string) $this->firstName). ' '
-            .$libString->protectXSS((string) $this->prefix). ' '
-            .$libString->protectXSS((string) $this->lastName). ' '
-            .$libString->protectXSS((string) $this->suffix);
+        $retstr .= LibString::protectXSS((string) $this->firstName) . ' '
+            . LibString::protectXSS((string) $this->prefix) . ' '
+            . LibString::protectXSS((string) $this->lastName) . ' '
+            . LibString::protectXSS((string) $this->suffix);
 
         $retstr .= '</span>';
         $retstr .= '</a>';

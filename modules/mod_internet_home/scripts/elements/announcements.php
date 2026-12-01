@@ -17,31 +17,34 @@ You should have received a copy of the GNU General Public License
 along with VCMS. If not, see <http://www.gnu.org/licenses/>.
 */
 
-if (!is_object($libGlobal)) {
+use vcms\LibDb;
+use vcms\LibModuleHandler;
+use vcms\LibString;
+
+if (!defined('VCMS')) {
     exit();
 }
 
-
-$stmt = $libDb->prepare("SELECT * FROM mod_internethome_nachricht WHERE startdatum < NOW() AND (verfallsdatum > NOW() || verfallsdatum IS NULL || verfallsdatum = '0000-00-00 00:00:00') ORDER BY startdatum DESC LIMIT 0,2");
+$stmt = LibDb::prepare('SELECT id, text FROM mod_internethome_nachricht WHERE startdatum < NOW() AND (verfallsdatum > NOW() || verfallsdatum IS NULL) ORDER BY startdatum DESC LIMIT 0,2');
 $stmt->execute();
 
 while ($row = $stmt->fetch(PDO::FETCH_ASSOC)) {
     echo '<section class="announcement-box">';
-    echo '<div class="container">';
-    echo '<div class="row">';
-    echo '<div class="col-lg-8 offset-lg-2">';
-    echo '<div class="card card-img">';
+    echo '<div class="ui-container">';
+    echo '<div class="grid grid-cols-12 gap-x-6">';
+    echo '<div class="col-span-12 lg:col-span-8 lg:col-start-3">';
+    echo '<div class="ui-card ui-card-img">';
 
-    $image = $libModuleHandler->getModuleDirectory(). '/custom/img/' .$row['id']. '.jpg';
+    $image = LibModuleHandler::getModuleDirectory() . '/custom/img/' . $row['id'] . '.jpg';
     $imageExists = is_file($image);
 
     if ($imageExists) {
-        echo '<img src="' .$image. '" class="img-fluid d-block mx-auto reveal" alt="" />';
+        echo '<img src="' . $image . '" class="max-w-full h-auto block mx-auto reveal" alt="" />';
     }
 
-    echo '<p class="card-body mb-0">';
-    echo nl2br($libString->protectXSS(trim((string) $row['text'])));
-    echo '</p>';
+    echo '<div class="ui-card-body">';
+    echo '<p>' . nl2br(LibString::protectXSS(trim((string) $row['text']))) . '</p>';
+    echo '</div>';
 
     echo '</div>';
     echo '</div>';

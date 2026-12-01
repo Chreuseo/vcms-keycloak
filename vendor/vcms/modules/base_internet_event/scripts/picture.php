@@ -17,44 +17,45 @@ You should have received a copy of the GNU General Public License
 along with VCMS. If not, see <http://www.gnu.org/licenses/>.
 */
 
-if (!is_object($libGlobal) || !is_object($libAuth)) {
+use vcms\LibAuth;
+use vcms\LibGallery;
+use vcms\LibHttp;
+use vcms\LibModuleHandler;
+use vcms\LibSecurityManager;
+use vcms\LibString;
+
+if (!defined('VCMS')) {
     http_response_code(500);
-} elseif (!isset($_GET['eventid']) || !is_numeric($_GET['eventid'])
-        || !isset($_GET['id']) || !is_numeric($_GET['id'])
-        || !preg_match("/^[0-9]+$/", $_GET['eventid']) || !preg_match("/^[0-9]+$/", $_GET['id'])) {
+} elseif (!LibString::isDigits($eventId = $_GET['eventid'] ?? null) || !LibString::isDigits($pictureId = $_GET['id'] ?? null)) {
     http_response_code(404);
 } else {
     $level = 0;
 
-    if ($libAuth->isLoggedin()) {
-        $level = 2;
+    if (LibAuth::isLoggedin()) {
+        $level = 1;
+
+        // Unpublished pictures (level 2) are restricted to users with access to the gallery administration
+        if (LibModuleHandler::pageExists('event_admin_galerie')
+                && LibSecurityManager::hasAccess(LibModuleHandler::getPage('event_admin_galerie'))) {
+            $level = 2;
+        }
     }
 
-    if (!$libGallery->hasPictures($_GET['eventid'], $level)) {
+    if (!LibGallery::hasPictures($eventId, $level)) {
         http_response_code(404);
     } else {
-        $pictures = $libGallery->getPictures($_GET['eventid'], $level);
+        $pictures = LibGallery::getPictures($eventId, $level);
 
-        if (!isset($pictures[$_GET['id']]) || $pictures[$_GET['id']] == '') {
+        if (!isset($pictures[$pictureId]) || $pictures[$pictureId] == '') {
             http_response_code(404);
         } else {
-            $path = 'custom/veranstaltungsfotos/' .$_GET['eventid']. '/' .$pictures[$_GET['id']];
+            $path = 'custom/veranstaltungsfotos/' . $eventId . '/' . $pictures[$pictureId];
 
             if (!is_file($path)) {
                 http_response_code(404);
             } else {
-                header('Content-type: image/jpeg');
-                header('Content-transfer-encoding: binary');
-                header('Content-length: ' .filesize($path));
-
-                header('Pragma: private');
-                header('Last-Modified: ' .gmdate('D, d M Y H:i:s T', filemtime($path)));
-
-                if (isset($_SERVER['HTTP_IF_MODIFIED_SINCE']) && filemtime($path) < strtotime($_SERVER['HTTP_IF_MODIFIED_SINCE'])) {
-                    http_response_code(304);
-                } else {
-                    readfile($path);
-                }
+                // Kept by the browser for an hour; a picture unpublished meanwhile stays visible there until then
+                LibHttp::sendFile($path, 'image/jpeg', 'private, max-age=3600');
             }
         }
     }

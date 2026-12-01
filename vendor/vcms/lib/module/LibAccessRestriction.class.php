@@ -21,40 +21,48 @@ namespace vcms\module;
 
 class LibAccessRestriction
 {
-    public $groups;
-    public $offices;
+    /** @var array<string>|null */
+    public ?array $groups = null;
+    /** @var array<string>|null */
+    public ?array $offices = null;
 
-    public function __construct($groups, $offices)
+    /**
+     * @param array<string>|null $groups
+     * @param array<string>|null $offices
+     */
+    public function __construct(?array $groups, ?array $offices)
     {
         $this->groups = $groups;
         $this->offices = $offices;
     }
 
-    public function getGroups()
+    /** @return array<string>|null */
+    public function getGroups(): ?array
     {
         return $this->groups;
     }
 
-    public function getOffices()
+    /** @return array<string>|null */
+    public function getOffices(): ?array
     {
         return $this->offices;
     }
 
-    public function hasGroupsRestriction()
+    public function hasGroupsRestriction(): bool
     {
         return is_array($this->groups) && count($this->groups) > 0;
     }
 
-    public function hasOfficesRestriction()
+    public function hasOfficesRestriction(): bool
     {
         return is_array($this->offices) && count($this->offices) > 0;
     }
 
-    public function isFulfilledBy($group, $offices)
+    public function isFulfilledBy(?string $group, mixed $offices): bool
     {
         $groupsOk = false;
 
-        //should this restriction be restricted by group membership?
+        // Without groups, every group fulfills the restriction
         if (is_array($this->groups) && count($this->groups) > 0) {
             if (in_array($group, $this->groups)) {
                 $groupsOk = true;
@@ -65,7 +73,7 @@ class LibAccessRestriction
 
         $officesOk = false;
 
-        //should this restriction be restricted by function?
+        // Without offices, no office is required
         if (is_array($this->offices) && count($this->offices) > 0) {
             if (is_array($offices)) {
                 foreach ($offices as $office) {

@@ -21,19 +21,19 @@ namespace vcms;
 
 class LibString
 {
-    public function xmlentities($string)
+    public static function xmlentities(mixed $string): string
     {
-        $string = (string) $string;
+        $string = LibValue::string($string);
 
         return str_replace(['&', '"', "'", '<', '>'], ['&amp;' , '&quot;', '&apos;' , '&lt;' , '&gt;'], $string);
     }
 
-    public function protectXSS($value)
+    public static function protectXSS(mixed $value): string
     {
-        return htmlspecialchars((string) $value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+        return htmlspecialchars(LibValue::string($value), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
     }
 
-    public function randomAlphaNumericString($len, $chars = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789')
+    public static function randomAlphaNumericString(int|string|null $len, string $chars = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789'): string
     {
         $string = '';
 
@@ -45,99 +45,113 @@ class LibString
         return $string;
     }
 
-    public function isValidEmail($email)
+    /**
+     * True for a non-negative integer and for a string of digits only, as ids from requests and
+     * picture numbers are. Unlike preg_match('/^[0-9]+$/') it rejects a trailing newline.
+     *
+     * @phpstan-assert-if-true int<0, max>|numeric-string $value
+     */
+    public static function isDigits(mixed $value): bool
     {
-        $email = (string) $email;
-
-        if ($email != '') {
-            if (preg_match('/^([a-zA-Z0-9\.\_\-]+)@([a-zA-Z0-9\.\-]+\.[A-Za-z][A-Za-z]+)$/', $email)) {
-                return true;
-            }
-        } else {
-            return false;
+        if (is_int($value)) {
+            return $value >= 0;
         }
+
+        return is_string($value) && preg_match('/^[0-9]+$/D', $value) === 1;
+    }
+
+    /*
+    * An e-mail address with a local part of letters, digits and . _ - + (plus addressing such as
+    * max+vcms@gmail.com) and a domain with a top-level domain of letters. The D modifier makes $
+    * reject a trailing newline, which would otherwise pass into the headers of a mail.
+    */
+    public static function isValidEmail(mixed $email): bool
+    {
+        $email = LibValue::string($email);
+
+        return preg_match('/^[a-zA-Z0-9._+-]+@[a-zA-Z0-9.-]+\.[A-Za-z]{2,}$/D', $email) === 1;
     }
 
     /**
-    * Ensures that a stored URL has an http(s) scheme. This way a database value
-    * cannot become a javascript: link that escaping would not catch.
-    */
-    public function assureHttpScheme($url)
+     * Ensures that a stored URL has an http(s) scheme. This way a database value
+     * cannot become a javascript: link that escaping would not catch.
+     */
+    public static function assureHttpScheme(mixed $url): string
     {
-        $url = trim((string) $url);
+        $url = trim(LibValue::string($url));
 
         if ($url == '') {
             return '';
         }
 
         if (substr($url, 0, 7) != 'http://' && substr($url, 0, 8) != 'https://') {
-            $url = 'http://' .$url;
+            $url = 'https://' . $url;
         }
 
         return $url;
     }
 
-    public function isValidURL($string)
+    /**
+     * Appends the engine version to a local asset URL, so that the browser
+     * invalidates its cache whenever the engine is updated.
+     */
+    public static function addCacheVersion(string $src): string
     {
-        $string = (string) $string;
-
-        $urlRegEx =
-            "/^" .
-            "http:\/\/" .           // http-protocol
-            "([0-9a-zA-Z-]+\.)+" .  // hostname and subdomains
-            "[a-zA-Z]{1,4}" .       // toplevel domain
-            "(\/.*)*" .             // anything with a leading / as rest of path
-            "$/";
-
-        if (preg_match($urlRegEx, $string)) {
-            return true;
-        } else {
-            return false;
-        }
+        return $src . '?v=' . LibGlobal::VERSION;
     }
 
-    public function getNotificationBoxText()
+    /*
+    * An http or https URL with a host name and a top-level domain of letters, optionally followed by
+    * a path; the D modifier makes $ reject a trailing newline
+    */
+    public static function isValidURL(mixed $string): bool
     {
-        global $libGlobal;
+        $string = LibValue::string($string);
 
-        if (isset($libGlobal->notificationTexts) && is_array($libGlobal->notificationTexts)) {
-            if (count($libGlobal->notificationTexts) > 0) {
-                $notificationTexts = array_map([$this, 'protectXSS'], $libGlobal->notificationTexts);
-
-                return '<div class="alert alert-success" role="alert">'. implode('<br />', $notificationTexts). '</div>';
-            }
-        }
+        return preg_match('/^https?:\/\/([0-9a-zA-Z-]+\.)+[a-zA-Z]{2,}(\/.*)?$/D', $string) === 1;
     }
 
-    public function getErrorBoxText()
-    {
-        global $libGlobal;
-
-        if (isset($libGlobal->errorTexts) && is_array($libGlobal->errorTexts)) {
-            if (count($libGlobal->errorTexts) > 0) {
-                $errorTexts = array_map([$this, 'protectXSS'], $libGlobal->errorTexts);
-
-                return '<div class="alert alert-danger" role="alert">' . implode('<br />', $errorTexts) . '</div>';
-            }
-        }
-    }
-
-    public function getLastInsertId($lastInsertId, $id)
+    public static function getLastInsertId(int|string|null $lastInsertId, int|string|null $id): string
     {
         if ($lastInsertId == $id) {
             return ' last-insert-id ';
         }
+
+        return '';
     }
 
-    public function normalizeStreet($street)
+    public static function normalizeStreet(mixed $street): string
     {
-        $street = (string) $street;
+        $street = LibValue::string($street);
 
         $street = str_replace('str.', 'str', $street);
         $street = str_replace('straße', 'str', $street);
         $street = str_replace('Straße', 'str', $street);
-        $street = preg_replace('/[^a-zA-ZäöüÄÖÜß\s]/i', '', $street);
+        $street = preg_replace('/[^a-zA-ZäöüÄÖÜß\s]/i', '', $street) ?? '';
         $street = trim($street);
         return $street;
+    }
+
+    /*
+    * The markup of a share button for a URL; hidden until screen.js has found the Web Share API or
+    * the clipboard, so that browsers without either show no dead button
+    */
+    public static function getShareButton(string $url, string $title): string
+    {
+        return '<button type="button" class="hidden p-0 border-0 bg-transparent align-baseline text-dark cursor-pointer" data-share-url="' . self::protectXSS($url) . '" data-share-title="' . self::protectXSS($title) . '" title="Teilen" aria-label="Teilen">'
+            . LibIcon::get('share-2', 'size-[1.25em] hvr-pop') . '</button>';
+    }
+
+    /*
+    * A width class for a bar of the given percentage, rounded to steps of 5 percent. The Content
+    * Security Policy admits no style attributes, and Tailwind emits only classes that occur
+    * literally, hence the complete list.
+    */
+    public static function getWidthClass(int|float $percent): string
+    {
+        $classes = ['w-[0%]', 'w-[5%]', 'w-[10%]', 'w-[15%]', 'w-[20%]', 'w-[25%]', 'w-[30%]', 'w-[35%]', 'w-[40%]', 'w-[45%]', 'w-[50%]', 'w-[55%]', 'w-[60%]', 'w-[65%]', 'w-[70%]', 'w-[75%]', 'w-[80%]', 'w-[85%]', 'w-[90%]', 'w-[95%]', 'w-[100%]'];
+        $index = (int) round(max(0, min(100, $percent)) / 5);
+
+        return $classes[$index];
     }
 }

@@ -17,242 +17,149 @@ You should have received a copy of the GNU General Public License
 along with VCMS. If not, see <http://www.gnu.org/licenses/>.
 */
 
-if (!is_object($libGlobal) || !$libAuth->isLoggedin()) {
+use vcms\LibAuth;
+use vcms\LibEvent;
+use vcms\LibGallery;
+use vcms\LibIcon;
+use vcms\LibImage;
+use vcms\LibMessages;
+use vcms\LibString;
+use vcms\LibValue;
+
+if (!defined('VCMS') || !LibAuth::isLoggedin()) {
     exit();
 }
 
-
-if (!isset($_REQUEST['id']) || !is_numeric($_REQUEST['id']) || !preg_match("/^[0-9]+$/", $_REQUEST['id'])) {
+if (!isset($_REQUEST['id']) || !LibString::isDigits($_REQUEST['id'])) {
     die('Id ist keine Zahl');
 }
 
+// Validated above
+$id = $_REQUEST['id'];
 
-$id = '';
+// The number of the picture an action refers to, checked with LibString::isDigits() before use
+$number = $_POST['picture'] ?? null;
 
-if (isset($_REQUEST['id']) && is_numeric($_REQUEST['id'])) {
-    $id = $_REQUEST['id'];
-}
-
-
-if ($libGallery->hasFotowartPrivilege($libAuth->getOffices())) {
-    //delete image
+if (LibGallery::hasFotowartPrivilege(LibAuth::getOffices())) {
     if (isset($_POST['action']) && $_POST['action'] == 'deletePhoto') {
-        if (is_numeric($id) && isset($_POST['bildnr']) && is_numeric($_POST['bildnr'])) {
-            $pictures = $libGallery->getPictures($id, 2);
+        if (LibString::isDigits($number)) {
+            $pictures = LibGallery::getPictures($id, 2);
 
-            if (isset($pictures[$_POST['bildnr']])) {
-                $libImage->deleteEventPhoto($id, $pictures[$_POST['bildnr']]);
+            if (isset($pictures[$number])) {
+                LibImage::deleteEventPhoto($id, LibValue::text($pictures[$number]));
             }
         }
-    }
-    //rotate image
-    elseif (isset($_POST['action']) && ($_POST['action'] == 'rotatePhotoRight' || $_POST['action'] == 'rotatePhotoLeft')) {
-        if (is_numeric($id) && isset($_POST['bildnr']) && is_numeric($_POST['bildnr'])) {
-            //rotation direction
+    } elseif (isset($_POST['action']) && ($_POST['action'] == 'rotatePhotoRight' || $_POST['action'] == 'rotatePhotoLeft')) {
+        if (LibString::isDigits($number)) {
             if ($_POST['action'] == 'rotatePhotoLeft') {
                 $degree = 270;
             } else {
                 $degree = 90;
             }
 
-            $pictures = $libGallery->getPictures($id, 2);
+            $pictures = LibGallery::getPictures($id, 2);
 
-            if (isset($pictures[$_POST['bildnr']])) {
-                //rotate
-                $libImage->rotateImage('custom/veranstaltungsfotos/' .$id. '/' .$pictures[$_POST['bildnr']], $degree);
+            if (isset($pictures[$number])) {
+                LibImage::rotateImage('custom/veranstaltungsfotos/' . $id . '/' . $pictures[$number], $degree);
             }
         }
     }
-    //set as main image
+    // Set as main image
     elseif (isset($_POST['action']) && $_POST['action'] == 'main') {
-        if (is_numeric($id) && isset($_POST['bildnr']) && is_numeric($_POST['bildnr'])) {
-            $libGallery->setPublicityLevel($id, $_POST['bildnr'], 'M');
+        if (LibString::isDigits($number)) {
+            LibGallery::setPublicityLevel($id, $number, 'M');
         }
     }
-    //publish image in internet
+    // Publish the image on the internet
     elseif (isset($_POST['action']) && $_POST['action'] == 'public') {
-        if (is_numeric($id) && isset($_POST['bildnr']) && is_numeric($_POST['bildnr'])) {
-            $libGallery->setPublicityLevel($id, $_POST['bildnr'], 'E');
+        if (LibString::isDigits($number)) {
+            LibGallery::setPublicityLevel($id, $number, 'E');
         }
     }
-    //publish image in intranet
+    // Publish the image in the intranet
     elseif (isset($_POST['action']) && $_POST['action'] == 'intranet') {
-        if (is_numeric($id) && isset($_POST['bildnr']) && is_numeric($_POST['bildnr'])) {
-            $libGallery->setPublicityLevel($id, $_POST['bildnr'], 'I');
+        if (LibString::isDigits($number)) {
+            LibGallery::setPublicityLevel($id, $number, 'I');
         }
     }
-    //put image back in pool
+    // Put the image back into the pool
     elseif (isset($_POST['action']) && $_POST['action'] == 'pool') {
-        if (is_numeric($id) && isset($_POST['bildnr']) && is_numeric($_POST['bildnr'])) {
-            $libGallery->setPublicityLevel($id, $_POST['bildnr'], 'P');
+        if (LibString::isDigits($number)) {
+            LibGallery::setPublicityLevel($id, $number, 'P');
         }
     }
-    //publish all images in internet
+    // Publish all images on the internet
     elseif (isset($_POST['action']) && $_POST['action'] == 'publicAll') {
-        if (is_numeric($id)) {
-            $libGallery->setPublicityLevels($id, 'E');
-        }
+        LibGallery::setPublicityLevels($id, 'E');
     }
-    // publish all images in intranet
+    // Publish all images in the intranet
     elseif (isset($_POST['action']) && $_POST['action'] == 'intranetAll') {
-        if (is_numeric($id)) {
-            $libGallery->setPublicityLevels($id, 'I');
-        }
+        LibGallery::setPublicityLevels($id, 'I');
     }
-    //put all images back into pool
+    // Put all images back into the pool
     elseif (isset($_POST['action']) && $_POST['action'] == 'poolAll') {
-        if (is_numeric($id)) {
-            $libGallery->setPublicityLevels($id, 'P');
-        }
+        LibGallery::setPublicityLevels($id, 'P');
     }
 }
 
+// -------------------------------------------------------------------------------------------------
 
-//-------------------------------------------------------------------------------------------------
+echo '<h1>Galerie - ' . LibString::protectXSS((string) LibEvent::getTitle($id)) . '</h1>';
 
-echo '<h1>Galerie - ' .$libString->protectXSS((string) $libEvent->getTitle($id)). '</h1>';
+echo LibMessages::getErrorBoxText();
+echo LibMessages::getNotificationBoxText();
 
-echo $libString->getErrorBoxText();
-echo $libString->getNotificationBoxText();
-
-echo '<div id="progress" class="progress mb-3">';
-echo '<div class="progress-bar bg-success"></div>';
+echo '<div id="progress" class="ui-progress">';
+echo '<div class="ui-progress-bar bg-success"></div>';
 echo '</div>';
 
-echo '<div id="files-success" role="alert" class="alert alert-success" style="display:none"></div>';
-echo '<div id="files-danger" role="alert" class="alert alert-danger" style="display:none"></div>';
+echo '<div id="files-success" role="alert" class="ui-alert ui-alert-success hidden"></div>';
+echo '<div id="files-danger" role="alert" class="ui-alert ui-alert-danger hidden"></div>';
 
-echo '<div class="mb-3">';
-echo '<label class="btn btn-outline-secondary btn-file">';
-echo '<i aria-hidden="true" class="fa fa-upload"></i> Fotos hochladen';
-echo '<input id="fileupload" type="file" style="display:none" name="files[]" accept="image/jpeg,.jpg,.jpeg" multiple>';
+echo '<div>';
+echo '<label class="ui-btn ui-btn-outline-secondary">';
+echo LibIcon::get('upload') . ' Fotos hochladen';
+echo '<input id="fileupload" type="file" class="hidden" name="files[]" accept="image/jpeg,.jpg,.jpeg" multiple data-upload-url="api.php?iid=event_admin_galerie_upload&amp;id=' . $id . '">';
 echo '</label>';
 echo '</div>';
 
-echo '<script>
-	document.addEventListener("DOMContentLoaded", function() {
-		"use strict";
+echo '<script src="' . LibString::addCacheVersion('vendor/vcms/styles/gallery/upload.js') . '"></script>';
 
-		var url = "api.php?iid=event_admin_galerie_upload&veranstaltungId=' .$id. '";
-		var input = document.getElementById("fileupload");
-		var progressBar = document.querySelector("#progress .progress-bar");
+echo '<p>Hochgeladene Fotos sind nach einer <a href="index.php?pid=event_admin_galerie&amp;id=' . $id . '">Aktualisierung</a> dieser Seite sichtbar.</p>';
 
-		if (!input) {
-			return;
-		}
-
-		input.addEventListener("change", function() {
-			var files = Array.prototype.slice.call(input.files || []);
-
-			if (files.length === 0) {
-				return;
-			}
-
-			var totalBytes = 0;
-			var completedBytes = 0;
-
-			files.forEach(function(file) {
-				totalBytes += file.size;
-			});
-
-			// One request per file keeps a large selection below post_max_size, while the
-			// progress bar still reports the progress of the whole selection.
-			function showProgress(currentBytes) {
-				if (progressBar && totalBytes > 0) {
-					progressBar.style.width = Math.round((completedBytes + currentBytes) / totalBytes * 100) + "%";
-				}
-			}
-
-			function reportFile(file) {
-				var failed = typeof file.error !== "undefined";
-				var box = document.getElementById(failed ? "files-danger" : "files-success");
-
-				if (!box) {
-					return;
-				}
-
-				var paragraph = document.createElement("p");
-				paragraph.textContent = failed ? file.name + ": " + file.error : file.name;
-
-				box.appendChild(paragraph);
-				box.removeAttribute("style");
-			}
-
-			function uploadFile(index) {
-				if (index >= files.length) {
-					input.value = "";
-					return;
-				}
-
-				var formData = new FormData();
-				formData.append("files[]", files[index]);
-
-				var xhr = new XMLHttpRequest();
-				xhr.open("POST", url);
-				xhr.responseType = "json";
-
-				xhr.upload.addEventListener("progress", function(event) {
-					if (event.lengthComputable) {
-						showProgress(event.loaded);
-					}
-				});
-
-				xhr.addEventListener("loadend", function() {
-					var response = xhr.response;
-
-					if (response && Array.isArray(response.files) && response.files.length > 0) {
-						response.files.forEach(reportFile);
-					} else {
-						reportFile({name: files[index].name, error: "Der Upload ist fehlgeschlagen."});
-					}
-
-					completedBytes += files[index].size;
-					showProgress(0);
-					uploadFile(index + 1);
-				});
-
-				xhr.send(formData);
-			}
-
-			uploadFile(0);
-		});
-	});
-	</script>';
-
-
-echo '<p class="mb-4">Hochgeladene Fotos sind nach einer <a href="index.php?pid=event_admin_galerie&amp;id=' .$id. '">Aktualisierung</a> dieser Seite sichtbar.</p>';
-
-
-if (is_dir('custom/veranstaltungsfotos/' .$id)) {
-    if ($libGallery->hasFotowartPrivilege($libAuth->getOffices())) {
+if (is_dir('custom/veranstaltungsfotos/' . $id)) {
+    if (LibGallery::hasFotowartPrivilege(LibAuth::getOffices())) {
         echo '<hr />';
 
-        echo '<form method="post" action="index.php?pid=event_admin_galerien" onsubmit="return confirm(\'Willst Du die Galerie wirklich löschen?\')">';
+        // Both forms form one block of actions without gap
+        echo '<div>';
+        echo '<form method="post" action="index.php?pid=event_admin_galerien" data-confirm="Willst Du die Galerie wirklich löschen?">';
         echo '<input type="hidden" name="action" value="delete" />';
-        echo '<input type="hidden" name="id" value="' .$id. '" />';
-        echo '<button type="submit" class="p-0 border-0 bg-transparent align-baseline text-dark cursor-pointer"><i class="fa fa-trash" aria-hidden="true"></i> Komplette Galerie löschen</button>';
+        echo '<input type="hidden" name="id" value="' . $id . '" />';
+        echo '<button type="submit" class="p-0 border-0 bg-transparent align-baseline text-dark cursor-pointer">' . LibIcon::get('trash-2') . ' Komplette Galerie löschen</button>';
         echo '</form>';
 
-        echo '<form method="post" action="index.php?pid=event_admin_galerie" class="mb-4">';
-        echo '<input type="hidden" name="id" value="' .$id. '" />';
-        echo '<button type="submit" name="action" value="publicAll" class="p-0 border-0 bg-transparent align-baseline text-dark cursor-pointer" onclick="return confirm(\'Willst Du die Galerie wirklich komplett veröffentlichen?\')"><i class="fa fa-users public" aria-hidden="true"></i> Sämtliche Bilder veröffentlichen</button><br />';
-        echo '<button type="submit" name="action" value="intranetAll" class="p-0 border-0 bg-transparent align-baseline text-dark cursor-pointer" onclick="return confirm(\'Willst Du die Galerie wirklich komplett nur intern zugänglich machen?\')"><i class="fa fa-users internal" aria-hidden="true"></i> Bei sämtlichen Bildern Zugriff auf das Intranet beschränken</button><br />';
-        echo '<button type="submit" name="action" value="poolAll" class="p-0 border-0 bg-transparent align-baseline text-dark cursor-pointer" onclick="return confirm(\'Willst Du die Galerie wirklich komplett in die Ablage zurücklegen?\')"><i class="fa fa-users private" aria-hidden="true"></i> Sämtliche Bilder in Ablage zurücklegen</button>';
+        echo '<form method="post" action="index.php?pid=event_admin_galerie">';
+        echo '<input type="hidden" name="id" value="' . $id . '" />';
+        echo '<button type="submit" name="action" value="publicAll" class="p-0 border-0 bg-transparent align-baseline text-dark cursor-pointer" data-confirm="Willst Du die Galerie wirklich komplett veröffentlichen?">' . LibIcon::get('users', 'text-success') . ' Sämtliche Bilder veröffentlichen</button><br />';
+        echo '<button type="submit" name="action" value="intranetAll" class="p-0 border-0 bg-transparent align-baseline text-dark cursor-pointer" data-confirm="Willst Du die Galerie wirklich komplett nur intern zugänglich machen?">' . LibIcon::get('users', 'text-orange-500') . ' Bei sämtlichen Bildern Zugriff auf das Intranet beschränken</button><br />';
+        echo '<button type="submit" name="action" value="poolAll" class="p-0 border-0 bg-transparent align-baseline text-dark cursor-pointer" data-confirm="Willst Du die Galerie wirklich komplett in die Ablage zurücklegen?">' . LibIcon::get('users', 'text-danger') . ' Sämtliche Bilder in Ablage zurücklegen</button>';
         echo '</form>';
+        echo '</div>';
     }
 
     echo '<hr />';
 
-    $pictures = $libGallery->getPictures($id, 2);
-    $mainPictureId = $libGallery->getMainPictureId($id);
+    $pictures = LibGallery::getPictures($id, 2);
+    $mainPictureId = LibGallery::getMainPictureId($id);
 
     if ($mainPictureId != -1) {
-        echo '<div class="row gallery">';
-        echo '<div class="col-sm-8 offset-sm-2 col-md-6 offset-md-3 col-lg-4 offset-lg-4">';
-        echo '<div class="card card-img reveal">';
+        echo '<div class="grid grid-cols-12 gap-x-6 gallery">';
+        echo '<div class="col-span-12 sm:col-span-8 sm:col-start-3 md:col-span-6 md:col-start-4 lg:col-span-4 lg:col-start-5">';
+        echo '<div class="ui-card ui-card-img reveal">';
         echo '<div class="img-frame">';
-        echo '<a href="api.php?iid=event_picture&amp;eventid=' .$id. '&amp;id=' .$mainPictureId. '">';
-        echo '<img src="api.php?iid=event_picture&amp;eventid=' .$id. '&amp;id=' .$mainPictureId. '">';
+        echo '<a href="api.php?iid=event_picture&amp;eventid=' . $id . '&amp;id=' . $mainPictureId . '">';
+        echo '<img loading="lazy" decoding="async" src="api.php?iid=event_picture&amp;eventid=' . $id . '&amp;id=' . $mainPictureId . '">';
         echo '</a>';
         echo '</div>';
         echo '</div>';
@@ -262,46 +169,46 @@ if (is_dir('custom/veranstaltungsfotos/' .$id)) {
         echo '<hr />';
     }
 
-    echo '<div class="row gallery">';
+    echo '<div class="grid grid-cols-12 gap-x-6 gap-y-4 gallery">';
 
     foreach ($pictures as $key => $picture) {
-        echo '<div class="col-sm-6 col-md-4 col-lg-3">';
-        echo '<div class="card card-img reveal mb-2">';
+        echo '<div class="col-span-12 sm:col-span-6 md:col-span-4 lg:col-span-3 flex flex-col gap-2">';
+        echo '<div class="ui-card ui-card-img reveal">';
 
-        $visibility = $libGallery->getPublicityLevel($picture);
-        $visibilityClass = '';
+        $visibility = LibGallery::getPublicityLevel(LibValue::text($picture));
+        $class = '';
 
         if ($visibility == 0) {
-            $visibilityClass = 'public';
+            $class = 'public';
         } elseif ($visibility == 1) {
-            $visibilityClass = 'internal';
+            $class = 'internal';
         } else {
-            $visibilityClass = 'private';
+            $class = 'private';
         }
 
         echo '<div class="img-frame">';
-        echo '<a href="api.php?iid=event_picture&amp;eventid=' .$id. '&amp;id=' .$key. '">';
-        echo '<img src="api.php?iid=event_picture&amp;eventid=' .$id. '&amp;id=' .$key. '" class="' .$visibilityClass. '">';
+        echo '<a href="api.php?iid=event_picture&amp;eventid=' . $id . '&amp;id=' . $key . '">';
+        echo '<img loading="lazy" decoding="async" src="api.php?iid=event_picture&amp;eventid=' . $id . '&amp;id=' . $key . '" class="' . $class . '">';
         echo '</a>';
         echo '</div>';
 
         echo '</div>';
 
-        if ($libGallery->hasFotowartPrivilege($libAuth->getOffices())) {
-            echo '<div class="controls mb-3">';
+        if (LibGallery::hasFotowartPrivilege(LibAuth::getOffices())) {
+            echo '<div class="controls">';
 
             echo '<form method="post" action="index.php?pid=event_admin_galerie">';
-            echo '<input type="hidden" name="id" value="' .$id. '" />';
-            echo '<input type="hidden" name="bildnr" value="' .$key. '" />';
-            echo '<button type="submit" name="action" value="main" class="p-0 border-0 bg-transparent align-baseline text-dark cursor-pointer" title="Als Hauptbild verwenden"><i class="fa fa-home public" aria-hidden="true"></i></button> ';
+            echo '<input type="hidden" name="id" value="' . $id . '" />';
+            echo '<input type="hidden" name="picture" value="' . $key . '" />';
+            echo '<button type="submit" name="action" value="main" class="p-0 border-0 bg-transparent align-baseline text-dark cursor-pointer" title="Als Hauptbild verwenden">' . LibIcon::get('house', 'text-success') . '</button> ';
             echo '| ';
-            echo '<button type="submit" name="action" value="public" class="p-0 border-0 bg-transparent align-baseline text-dark cursor-pointer" title="Veröffentlichen"><i class="fa fa-users public" aria-hidden="true"></i></button> ';
-            echo '<button type="submit" name="action" value="intranet" class="p-0 border-0 bg-transparent align-baseline text-dark cursor-pointer" title="Zugriff auf das Intranet beschränken"><i class="fa fa-users internal" aria-hidden="true"></i></button> ';
-            echo '<button type="submit" name="action" value="pool" class="p-0 border-0 bg-transparent align-baseline text-dark cursor-pointer" title="In die Ablage zurücklegen"><i class="fa fa-users private" aria-hidden="true"></i></button> ';
+            echo '<button type="submit" name="action" value="public" class="p-0 border-0 bg-transparent align-baseline text-dark cursor-pointer" title="Veröffentlichen">' . LibIcon::get('users', 'text-success') . '</button> ';
+            echo '<button type="submit" name="action" value="intranet" class="p-0 border-0 bg-transparent align-baseline text-dark cursor-pointer" title="Zugriff auf das Intranet beschränken">' . LibIcon::get('users', 'text-orange-500') . '</button> ';
+            echo '<button type="submit" name="action" value="pool" class="p-0 border-0 bg-transparent align-baseline text-dark cursor-pointer" title="In die Ablage zurücklegen">' . LibIcon::get('users', 'text-danger') . '</button> ';
             echo '| ';
-            echo '<button type="submit" name="action" value="rotatePhotoLeft" class="p-0 border-0 bg-transparent align-baseline text-dark cursor-pointer" title="Nach links drehen"><i class="fa fa-undo" aria-hidden="true"></i></button> ';
-            echo '<button type="submit" name="action" value="rotatePhotoRight" class="p-0 border-0 bg-transparent align-baseline text-dark cursor-pointer" title="Nach rechts drehen"><i class="fa fa-repeat" aria-hidden="true"></i></button> ';
-            echo '<button type="submit" name="action" value="deletePhoto" class="p-0 border-0 bg-transparent align-baseline text-dark cursor-pointer" title="Löschen" onclick="return confirm(\'Willst Du das Bild wirklich löschen?\')"><i class="fa fa-trash" aria-hidden="true"></i></button>';
+            echo '<button type="submit" name="action" value="rotatePhotoLeft" class="p-0 border-0 bg-transparent align-baseline text-dark cursor-pointer" title="Nach links drehen">' . LibIcon::get('rotate-ccw') . '</button> ';
+            echo '<button type="submit" name="action" value="rotatePhotoRight" class="p-0 border-0 bg-transparent align-baseline text-dark cursor-pointer" title="Nach rechts drehen">' . LibIcon::get('rotate-cw') . '</button> ';
+            echo '<button type="submit" name="action" value="deletePhoto" class="p-0 border-0 bg-transparent align-baseline text-dark cursor-pointer" title="Löschen" data-confirm="Willst Du das Bild wirklich löschen?">' . LibIcon::get('trash-2') . '</button>';
             echo '</form>';
 
             echo '</div>';
@@ -313,5 +220,5 @@ if (is_dir('custom/veranstaltungsfotos/' .$id)) {
     echo '</div>';
 } else {
     echo '<hr />';
-    echo '<p class="mb-4">Die Fotos sind auf eine qualitativ hochwertige Auswahl zu beschränken. Es geht nicht um Vollständigkeit. Hochwertige Fotos bilden Personengruppen in einer ansprechenden Umgebung ab und sind gut belichtet.</p>';
+    echo '<p>Die Fotos sind auf eine qualitativ hochwertige Auswahl zu beschränken. Es geht nicht um Vollständigkeit. Hochwertige Fotos bilden Personengruppen in einer ansprechenden Umgebung ab und sind gut belichtet.</p>';
 }

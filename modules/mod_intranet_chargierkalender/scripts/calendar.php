@@ -17,39 +17,57 @@ You should have received a copy of the GNU General Public License
 along with VCMS. If not, see <http://www.gnu.org/licenses/>.
 */
 
-if (!is_object($libGlobal) || !$libAuth->isLoggedin()) {
+use vcms\LibAssociation;
+use vcms\LibAuth;
+use vcms\LibDb;
+use vcms\LibIcon;
+use vcms\LibMessages;
+use vcms\LibPerson;
+use vcms\LibRequest;
+use vcms\LibString;
+use vcms\LibTime;
+use vcms\LibValue;
+
+if (!defined('VCMS') || !LibAuth::isLoggedin()) {
     exit();
 }
 
+echo '<h1>Chargierkalender ' . LibTime::getSemesterString(LibRequest::getSemester()) . '</h1>';
 
-echo '<h1>Chargierkalender ' .$libTime->getSemesterString($libGlobal->semester). '</h1>';
-
-echo $libString->getErrorBoxText();
-echo $libString->getNotificationBoxText();
+echo LibMessages::getErrorBoxText();
+echo LibMessages::getNotificationBoxText();
 
 /*
-* actions
+* Actions
 */
-if (isset($_POST["changeRegistrationState"]) && $_POST["changeRegistrationState"] != "") {
-    if ($_POST["changeRegistrationState"] == "register") {
-        $stmt = $libDb->prepare("INSERT INTO mod_chargierkalender_teilnahme (chargierveranstaltung, mitglied) VALUES (:chargierveranstaltung, :mitglied)");
-        $stmt->bindValue(':chargierveranstaltung', $_POST['eventid'], PDO::PARAM_INT);
-        $stmt->bindValue(':mitglied', $libAuth->getId(), PDO::PARAM_INT);
+if (isset($_POST['registration']) && $_POST['registration'] != '' && LibString::isDigits($_POST['chargierveranstaltung'] ?? null)) {
+    $stmt = LibDb::prepare('SELECT datum FROM mod_chargierkalender_veranstaltung WHERE id=:id');
+    $stmt->bindValue(':id', $_POST['chargierveranstaltung'], PDO::PARAM_INT);
+    $stmt->execute();
+    $date = LibDb::fetchValue($stmt, 'datum');
+}
+
+// Registrations can only be changed for future events, as on the intranet home
+if (isset($date) && $date > date('Y-m-d H:i:s')) {
+    if ($_POST['registration'] == 'register') {
+        $stmt = LibDb::prepare('INSERT INTO mod_chargierkalender_teilnahme (chargierveranstaltung, mitglied) VALUES (:chargierveranstaltung, :mitglied)');
+        $stmt->bindValue(':chargierveranstaltung', $_POST['chargierveranstaltung'], PDO::PARAM_INT);
+        $stmt->bindValue(':mitglied', LibAuth::getId(), PDO::PARAM_INT);
         $stmt->execute();
     } else {
-        $stmt = $libDb->prepare("DELETE FROM mod_chargierkalender_teilnahme WHERE chargierveranstaltung=:chargierveranstaltung AND mitglied=:mitglied");
-        $stmt->bindValue(':chargierveranstaltung', $_POST['eventid'], PDO::PARAM_INT);
-        $stmt->bindValue(':mitglied', $libAuth->getId(), PDO::PARAM_INT);
+        $stmt = LibDb::prepare('DELETE FROM mod_chargierkalender_teilnahme WHERE chargierveranstaltung=:chargierveranstaltung AND mitglied=:mitglied');
+        $stmt->bindValue(':chargierveranstaltung', $_POST['chargierveranstaltung'], PDO::PARAM_INT);
+        $stmt->bindValue(':mitglied', LibAuth::getId(), PDO::PARAM_INT);
         $stmt->execute();
     }
 }
 
 /*
-* output
+* Output
 */
 
-//semester
-$stmt = $libDb->prepare("SELECT DATE_FORMAT(datum,'%Y-%m-01') AS datum FROM mod_chargierkalender_veranstaltung WHERE datum IS NOT NULL GROUP BY datum ORDER BY datum DESC");
+// Offer only the semesters that contain events
+$stmt = LibDb::prepare("SELECT DATE_FORMAT(datum,'%Y-%m-01') AS datum FROM mod_chargierkalender_veranstaltung WHERE datum IS NOT NULL GROUP BY datum ORDER BY datum DESC");
 $stmt->execute();
 
 $data = [];
@@ -58,57 +76,54 @@ while ($row = $stmt->fetch(PDO::FETCH_ASSOC)) {
     $data[] = $row['datum'];
 }
 
-echo $libTime->getSemesterMenu($libTime->getSemestersFromDates($data), $libGlobal->semester);
+echo LibTime::getSemesterMenu(LibTime::getSemestersFromDates($data), LibRequest::getSemester());
 
-$period = $libTime->getPeriod($libGlobal->semester);
-$calendar = new \vcms\calendar\LibCalendar($period[0], $period[1]);
+$period = LibTime::getPeriod(LibRequest::getSemester());
+$calendar = new \vcms\calendar\LibCalendar(LibValue::text($period[0]), LibValue::text($period[1]));
 
-$stmt = $libDb->prepare("SELECT * FROM mod_chargierkalender_veranstaltung WHERE DATEDIFF(datum, :semester_start) > 0 AND DATEDIFF(datum, :semester_ende) < 0 ORDER BY datum");
+$stmt = LibDb::prepare('SELECT id, datum, beschreibung, verein FROM mod_chargierkalender_veranstaltung WHERE DATEDIFF(datum, :semester_start) > 0 AND DATEDIFF(datum, :semester_ende) < 0 ORDER BY datum');
 $stmt->bindValue(':semester_start', $period[0]);
 $stmt->bindValue(':semester_ende', $period[1]);
 $stmt->execute();
 
 while ($row = $stmt->fetch(PDO::FETCH_ASSOC)) {
-    //build event
-    $event = new LibChargierCalendarEvent($row['datum']);
-    $event->setId($row['id']);
+    $event = new LibChargierCalendarEvent(LibValue::text($row['datum']));
+    $event->setId(LibValue::id($row['id']));
 
-    if (is_numeric($row['verein'])) {
-        $event->setLinkUrl('index.php?pid=verein&amp;id=' .$row['verein']);
-        $event->setSummary($libAssociation->getAssociationNameString($row['verein']));
+    if (LibString::isDigits($row['verein'])) {
+        $event->setLinkUrl('index.php?pid=verein&amp;id=' . $row['verein']);
+        $event->setSummary(LibAssociation::getAssociationNameString($row['verein']));
     }
 
-    if (substr((string) $row['datum'], 11, 8) == "00:00:00") {
+    if (substr((string) $row['datum'], 11, 8) == '00:00:00') {
         $event->isAllDay(true);
     }
 
-    $event->setDescription($row['beschreibung']);
+    $event->setDescription(LibValue::text($row['beschreibung']));
 
-    //registered members
-    $stmt2 = $libDb->prepare("SELECT mitglied FROM mod_chargierkalender_teilnahme WHERE chargierveranstaltung=:chargierveranstaltung");
+    $stmt2 = LibDb::prepare('SELECT mitglied FROM mod_chargierkalender_teilnahme WHERE chargierveranstaltung=:chargierveranstaltung');
     $stmt2->bindValue(':chargierveranstaltung', $row['id'], PDO::PARAM_INT);
     $stmt2->execute();
 
     $members = [];
 
     while ($row2 = $stmt2->fetch(PDO::FETCH_ASSOC)) {
-        $members[$row2['mitglied']] = $libPerson->getNameString($row2['mitglied'], 8);
+        $members[LibValue::id($row2['mitglied']) ?? ''] = LibPerson::getNameString(LibValue::id($row2['mitglied']), 8);
     }
 
     $event->setRegisteredMembers($members);
 
-    //registration button
-    if ($row['datum'] > @date("Y-m-d h:i:s")) {
+    // Registration is only open for future events
+    if ($row['datum'] > @date('Y-m-d H:i:s')) {
         $event->enableRegistrationButton();
 
-        $stmt3 = $libDb->prepare("SELECT COUNT(*) AS number FROM mod_chargierkalender_teilnahme WHERE mitglied=:mitglied AND chargierveranstaltung=:chargierveranstaltung");
-        $stmt3->bindValue(':mitglied', $libAuth->getId(), PDO::PARAM_INT);
+        $stmt3 = LibDb::prepare('SELECT COUNT(*) AS number FROM mod_chargierkalender_teilnahme WHERE mitglied=:mitglied AND chargierveranstaltung=:chargierveranstaltung');
+        $stmt3->bindValue(':mitglied', LibAuth::getId(), PDO::PARAM_INT);
         $stmt3->bindValue(':chargierveranstaltung', $row['id'], PDO::PARAM_INT);
         $stmt3->execute();
-        $stmt3->bindColumn('number', $registrationsCount);
-        $stmt3->fetch();
+        $count = LibDb::fetchValue($stmt3, 'number');
 
-        if ($registrationsCount > 0) {
+        if ($count > 0) {
             $event->setRegistered(true);
         } else {
             $event->setRegistered(false);
@@ -120,126 +135,117 @@ while ($row = $stmt->fetch(PDO::FETCH_ASSOC)) {
 
 echo $calendar->toString();
 
-
 class LibChargierCalendarEvent
 {
-    //time infos
-    public $startDateTime; //2008-12-24 20:15:00
-    public $allDay;
+    public ?string $startDateTime = null; // MySQL datetime, e.g. 2008-12-24 20:15:00
+    public ?bool $allDay = null;
 
-    //event infos
-    public $id;
-    public $summary;
-    public $description;
-    public $location;
-    public $linkUrl;
+    public int|string|null $id = null;
+    public ?string $summary = null;
+    public ?string $description = null;
+    public ?string $location = null;
+    public ?string $linkUrl = null;
 
-    public $isRegistered;
-    public $registrationButtonEnabled;
-    public $registeredMembers = [];
+    public ?bool $isRegistered = null;
+    public ?bool $registrationButtonEnabled = null;
+    /** @var array<mixed> */
+    public array $registeredMembers = [];
 
-    public function __construct($startDateTime)
+    public function __construct(?string $startDateTime)
     {
         $this->startDateTime = $startDateTime;
     }
 
-    public function isAllDay($allDay)
+    public function isAllDay(?bool $allDay): void
     {
         $this->allDay = $allDay;
     }
 
-    public function setId($id)
+    public function setId(int|string|null $id): void
     {
         $this->id = $id;
     }
 
-    public function setSummary($summary)
+    public function setSummary(?string $summary): void
     {
         $this->summary = $summary;
     }
 
-    public function setDescription($description)
+    public function setDescription(?string $description): void
     {
         $this->description = $description;
     }
 
-    public function setLocation($location)
+    public function setLocation(?string $location): void
     {
         $this->location = $location;
     }
 
-    public function setLinkUrl($linkUrl)
+    public function setLinkUrl(?string $url): void
     {
-        $this->linkUrl = $linkUrl;
+        $this->linkUrl = $url;
     }
 
-    public function setRegistered($boolean)
+    public function setRegistered(?bool $boolean): void
     {
         $this->isRegistered = $boolean;
     }
 
-    public function enableRegistrationButton()
+    public function enableRegistrationButton(): void
     {
         $this->registrationButtonEnabled = true;
     }
 
-    public function setRegisteredMembers($members)
+    /** @param array<mixed> $members */
+    public function setRegisteredMembers(array $members): void
     {
         $this->registeredMembers = $members;
     }
 
-    public function getStartDateTime()
+    public function getStartDateTime(): ?string
     {
         return $this->startDateTime;
     }
 
-    public function getStartDate()
+    public function getStartDate(): string
     {
         return $this->getDateOfDateTime($this->startDateTime);
     }
 
-    public function getEndDateTime()
+    public function getEndDateTime(): string
     {
         return '';
     }
 
-    public function getEndDate()
+    public function getEndDate(): string
     {
         return '';
     }
 
-    public function getDateOfDateTime($dateTime)
+    public function getDateOfDateTime(?string $dateTime): string
     {
         return substr((string) $dateTime, 0, 10);
     }
 
-    public function toString($forDate = '')
+    public function toString(?string $date = ''): string
     {
-        global $libString, $libTime, $libGlobal;
-
         $retstr = '';
-        $timeString = '';
+        $time = '';
 
-        if (!$this->allDay) { //event with timeinfo?
-            $timeString = $libTime->formatTimeString($this->startDateTime);
+        if (!$this->allDay) {
+            $time = LibTime::formatTimeString($this->startDateTime);
         }
 
-        /*
-        * print event
-        */
-        //header
-        $retstr .= '<div id="t' .$this->id. '" class="calendar-event">';
-        $retstr .= '<div><time datetime="' .$libTime->formatUtcString($this->startDateTime). '">' .$timeString. '</time></div>';
+        $retstr .= '<div id="t' . $this->id . '" class="calendar-event">';
+        $retstr .= '<div><time datetime="' . LibTime::formatUtcString($this->startDateTime) . '">' . $time . '</time></div>';
 
-        //link
         if ($this->linkUrl != '') {
-            $retstr .= '<a href="' .$this->linkUrl. '">';
+            $retstr .= '<a href="' . $this->linkUrl . '">';
         }
 
-        //summary
         if ($this->summary != '') {
             $retstr .= '<div>';
-            $retstr .= $libString->protectXSS((string) $this->summary);
+            $retstr .= LibString::protectXSS((string) $this->summary);
             $retstr .= '</div>';
         }
 
@@ -247,48 +253,46 @@ class LibChargierCalendarEvent
             $retstr .= '</a>';
         }
 
-        //description
         if ($this->description != '') {
             $retstr .= '<div>';
-            $retstr .= $libString->protectXSS((string) $this->description);
+            $retstr .= LibString::protectXSS((string) $this->description);
             $retstr .= '</div>';
         }
 
-        //location
         $retstr .= '<address>';
 
         if ($this->location != '') {
-            $retstr .= '<span>' .$libString->protectXSS((string) $this->location). '</span>';
+            $retstr .= '<span>' . LibString::protectXSS((string) $this->location) . '</span>';
         }
 
         $retstr .= '</address>';
 
         if (count($this->registeredMembers) > 0) {
-            $memberLinks = [];
+            $links = [];
 
             foreach ($this->registeredMembers as $key => $value) {
-                $memberLinks[] = '<a href="index.php?pid=intranet_person&amp;id=' .(int) $key. '">' .$libString->protectXSS((string) $value). '</a>';
+                $links[] = '<a href="index.php?pid=intranet_person&amp;id=' . (int) $key . '">' . LibString::protectXSS(LibValue::string($value)) . '</a>';
             }
 
             $retstr .= '<div>';
-            $retstr .= implode(', ', $memberLinks);
+            $retstr .= implode(', ', $links);
             $retstr .= '</div>';
         }
 
         if ($this->registrationButtonEnabled) {
             $retstr .= '<form action="index.php?pid=intranet_chargierkalender" method="post">';
-            $retstr .= '<input type="hidden" name="eventid" value="' .$this->id. '" />';
-            $retstr .= '<input type="hidden" name="semester" value="' .$libGlobal->semester. '" />';
+            $retstr .= '<input type="hidden" name="chargierveranstaltung" value="' . $this->id . '" />';
+            $retstr .= '<input type="hidden" name="semester" value="' . LibRequest::getSemester() . '" />';
 
             if ($this->isRegistered) {
-                $retstr .= '<input type="hidden" name="changeRegistrationState" value="unregister" />';
-                $retstr .= '<button type="submit" class="btn btn-outline-secondary btn-sm">';
-                $retstr .= '<i class="fa fa-check-square-o" aria-hidden="true"></i> Abmelden';
+                $retstr .= '<input type="hidden" name="registration" value="unregister" />';
+                $retstr .= '<button type="submit" class="ui-btn ui-btn-outline-secondary ui-btn-sm">';
+                $retstr .= LibIcon::get('square-check-big') . ' Abmelden';
                 $retstr .= '</button>';
             } else {
-                $retstr .= '<input type="hidden" name="changeRegistrationState" value="register" />';
-                $retstr .= '<button type="submit" class="btn btn-outline-secondary btn-sm">';
-                $retstr .= '<i class="fa fa-square-o" aria-hidden="true"></i> Anmelden';
+                $retstr .= '<input type="hidden" name="registration" value="register" />';
+                $retstr .= '<button type="submit" class="ui-btn ui-btn-outline-secondary ui-btn-sm">';
+                $retstr .= LibIcon::get('square') . ' Anmelden';
                 $retstr .= '</button>';
             }
 

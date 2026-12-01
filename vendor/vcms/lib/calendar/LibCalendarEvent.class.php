@@ -19,157 +19,147 @@ along with VCMS. If not, see <http://www.gnu.org/licenses/>.
 
 namespace vcms\calendar;
 
+use vcms\LibString;
+use vcms\LibTime;
+
 class LibCalendarEvent
 {
-    //time infos
-    public $startDateTime; //2008-12-24 20:15:00
-    public $endDateTime;
-    public $allDay;
+    public ?string $startDateTime = null; // 2008-12-24 20:15:00
+    public ?string $endDateTime = null;
+    public ?bool $allDay = null;
 
-    //event infos
-    public $id;
-    public $summary;
-    public $description;
-    public $category;
-    public $status;
-    public $location;
-    public $linkUrl;
-    public $imageUrl;
+    public int|string|null $id = null;
+    public ?string $summary = null;
+    public ?string $description = null;
+    public ?string $category = null;
+    public ?string $status = null;
+    public ?string $location = null;
+    public ?string $linkUrl = null;
+    public ?string $imageUrl = null;
 
-    //meta infos
-    public $attended;
-    public $attendedIcon;
+    public ?bool $attended = null;
+    public ?string $attendedIcon = null;
 
-    //-------------------------------------------------
-
-    public function __construct($startDateTime)
+    public function __construct(?string $startDateTime)
     {
         $this->startDateTime = $startDateTime;
     }
 
-    public function setEndDateTime($endDateTime)
+    public function setEndDateTime(?string $endDateTime): void
     {
         $this->endDateTime = $endDateTime;
     }
 
-    public function isAllDay($allDay)
+    public function isAllDay(?bool $allDay): void
     {
         $this->allDay = $allDay;
     }
 
-    public function setId($id)
+    public function setId(int|string|null $id): void
     {
         $this->id = $id;
     }
 
-    public function setSummary($summary)
+    public function setSummary(?string $summary): void
     {
         $this->summary = $summary;
     }
 
-    public function setDescription($description)
+    public function setDescription(?string $description): void
     {
         $this->description = $description;
     }
 
-    public function setCategory($category)
+    public function setCategory(?string $category): void
     {
         $this->category = $category;
     }
 
-    public function setStatus($status)
+    public function setStatus(?string $status): void
     {
         $this->status = $status;
     }
 
-    public function setLocation($location)
+    public function setLocation(?string $location): void
     {
         $this->location = $location;
     }
 
-    public function setLinkUrl($linkUrl)
+    public function setLinkUrl(?string $url): void
     {
-        $this->linkUrl = $linkUrl;
+        $this->linkUrl = $url;
     }
 
-    public function setImageUrl($imageUrl)
+    public function setImageUrl(?string $url): void
     {
-        $this->imageUrl = $imageUrl;
+        $this->imageUrl = $url;
     }
 
-    public function isAttended($attended)
+    public function isAttended(?bool $attended): void
     {
         $this->attended = $attended;
     }
 
-    public function setAttendedIcon($attendedIcon)
+    public function setAttendedIcon(?string $icon): void
     {
-        $this->attendedIcon = $attendedIcon;
+        $this->attendedIcon = $icon;
     }
 
-    public function getStartDateTime()
+    public function getStartDateTime(): ?string
     {
         return $this->startDateTime;
     }
 
-    public function getStartDate()
+    public function getStartDate(): string
     {
         return $this->getDateOfDateTime($this->startDateTime);
     }
 
-    public function getEndDateTime()
+    public function getEndDateTime(): ?string
     {
         return $this->endDateTime;
     }
 
-    public function getEndDate()
+    public function getEndDate(): string
     {
         return $this->getDateOfDateTime($this->endDateTime);
     }
 
-    public function getDateOfDateTime($dateTime)
+    public function getDateOfDateTime(?string $dateTime): string
     {
         return substr((string) $dateTime, 0, 10);
     }
 
-    public function toString($forDate = '')
+    public function toString(?string $forDate = ''): string
     {
-        //optionally, $forDate contains the date this event should be printed for
-        //this is relevant for multi-day events, that should not contain time information for
-        //days between startDate and endDate
-        global $libString, $libTime, $libEvent;
+        // The event is printed for the day $forDate; a multi-day event shows its time on its
+        // start date only
 
         $retstr = '';
-        $timeString = '';
+        $time = '';
 
-        //format timeString
-        if (!$this->allDay) { //event with timeinfo?
+        // Format the time
+        if (!$this->allDay) {
             if ($forDate == $this->getStartDate()) {
-                $timeString = $libTime->formatTimeString($this->startDateTime);
+                $time = LibTime::formatTimeString($this->startDateTime);
             }
         }
 
-        /*
-        * print event
-        */
-        $retstr .= '<div id="t' .$this->id. '_' .$forDate. '" class="calendar-event">';
-        $retstr .= '<div><time datetime="' .$libTime->formatUtcString($this->startDateTime). '">' .$timeString. '</time></div>';
+        $retstr .= '<div id="t' . $this->id . '_' . $forDate . '" class="calendar-event">';
+        $retstr .= '<div><time datetime="' . LibTime::formatUtcString($this->startDateTime) . '">' . $time . '</time></div>';
 
-        //link
         if ($this->linkUrl != '') {
-            $retstr .= '<a href="' .$this->linkUrl. '">';
+            $retstr .= '<a href="' . $this->linkUrl . '">';
         }
 
-        //summary
         $retstr .= '<div>';
-        $retstr .= $libString->protectXSS((string) $this->summary);
+        $retstr .= LibString::protectXSS((string) $this->summary);
         $retstr .= '</div>';
 
-        //image
         if ($this->imageUrl != '') {
-            $retstr .= '<div class="card card-img mb-0">';
+            $retstr .= '<div class="ui-card ui-card-img">';
             $retstr .= '<div class="img-frame">';
-            $retstr .= '<img src="' .$this->imageUrl. '" alt="Foto" />';
+            $retstr .= '<img loading="lazy" decoding="async" src="' . $this->imageUrl . '" alt="Foto" />';
             $retstr .= '</div>';
             $retstr .= '</div>';
         }
@@ -178,35 +168,30 @@ class LibCalendarEvent
             $retstr .= '</a>';
         }
 
-        //description
         if ($this->description != '') {
             $retstr .= '<div>';
-            $retstr .= $libString->protectXSS((string) $this->description);
+            $retstr .= LibString::protectXSS((string) $this->description);
             $retstr .= '</div>';
         }
 
-        //location
         $retstr .= '<address>';
 
         if ($this->location != '') {
-            $retstr .= '<span>' .$libString->protectXSS((string) $this->location). '</span>';
+            $retstr .= '<span>' . LibString::protectXSS((string) $this->location) . '</span>';
         }
 
         $retstr .= '</address>';
 
-        //attended
         if ($this->attended && $this->attendedIcon != '') {
-            $retstr .= $this->attendedIcon. ' ';
+            $retstr .= $this->attendedIcon . ' ';
         }
 
-        //status
         if ($this->status != '') {
             $retstr .= '<span class="status">';
-            $retstr .= $libString->protectXSS((string) $this->status);
+            $retstr .= LibString::protectXSS((string) $this->status);
             $retstr .= '</span>';
         }
 
-        //footer
         $retstr .= '</div>';
 
         return $retstr;

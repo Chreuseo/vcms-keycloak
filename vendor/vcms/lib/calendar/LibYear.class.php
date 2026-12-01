@@ -21,58 +21,54 @@ namespace vcms\calendar;
 
 class LibYear
 {
-    public $number;
-    public $months = [];
+    public int $number = 0;
+    /** @var array<int, \vcms\calendar\LibMonth> */
+    public array $months = [];
 
-    public function __construct($number, $startDate, $endDate)
+    public function __construct(int $number, ?string $startDate, ?string $endDate)
     {
         $startDate = (string) $startDate;
         $endDate = (string) $endDate;
 
-        if ($number != '0' && $number == '') {
-            $number = @date('Y');
-        }
-
         $this->number = $number;
 
-        //is start of year restricted?
+        // The start date may cut off the beginning of the year
         if (substr($startDate, 0, 4) == $number) {
             $startMonth = max(intval(substr($startDate, 5, 2)), 1);
         } else {
             $startMonth = 1;
         }
 
-        //is end of year restricted?
+        // The end date may cut off the end of the year
         if (substr($endDate, 0, 4) == $number) {
             $endMonth = intval(substr($endDate, 5, 2));
         } else {
             $endMonth = 12;
         }
 
-        //generate months
         for ($i = $startMonth; $i <= $endMonth; $i++) {
             $this->months[$i] = new LibMonth($this, $i, $startDate, $endDate);
         }
     }
 
-    public function getNumber()
+    public function getNumber(): int
     {
         return $this->number;
     }
 
-    public function toString($eventSet)
+    public function toString(\vcms\calendar\LibCalendarEventSet $eventSet): string
     {
         $monthNames = ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'];
 
         $retstr = '';
-        $retstr .= '<div class="calendar">'.PHP_EOL;
+        $retstr .= '<div class="calendar">' . PHP_EOL;
 
         foreach ($this->months as $month) {
             $hasEvents = $month->hasEvents($eventSet);
-            $hiddenClass = $hasEvents ? '' : ' d-none d-sm-block';
+            $hiddenClass = $hasEvents ? '' : ' hidden sm:block';
 
-            $retstr .= '<div class="calendar-month-name reveal' .$hiddenClass. '">';
-            $retstr .= '<h2>' . $monthNames[$month->getNumber() - 1]. ' ' .$this->number. '</h2>';
+            $retstr .= '<div class="calendar-month-name reveal' . $hiddenClass . '">';
+            $retstr .= '<h2>' . $monthNames[$month->getNumber() - 1] . ' ' . $this->number . '</h2>';
             $retstr .= '</div>';
             $retstr .= $month->toString($eventSet);
         }

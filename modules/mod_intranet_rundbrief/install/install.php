@@ -17,18 +17,21 @@ You should have received a copy of the GNU General Public License
 along with VCMS. If not, see <http://www.gnu.org/licenses/>.
 */
 
-if (!is_object($libGlobal)) {
-    exit();
-}
+use vcms\LibDb;
 
+// Return instead of exit, so that an including engine before 15.12, which does not define VCMS,
+// continues with its remaining work
+if (!defined('VCMS')) {
+    return;
+}
 
 echo 'Erstelle Tabelle mod_rundbrief_empfaenger<br />';
 
-$sql = "CREATE TABLE mod_rundbrief_empfaenger (
+$sql = "CREATE TABLE IF NOT EXISTS mod_rundbrief_empfaenger (
 	id int(11) NOT NULL default '0',
 	empfaenger tinyint(1) NOT NULL default '1',
 	interessiert tinyint(1) NOT NULL default '0',
 	PRIMARY KEY id (id)
 ) ENGINE=MyISAM DEFAULT CHARSET=utf8;";
 
-$libDb->query($sql);
+LibDb::query($sql);

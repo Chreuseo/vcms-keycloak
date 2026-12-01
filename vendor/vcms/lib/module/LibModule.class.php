@@ -19,142 +19,162 @@ along with VCMS. If not, see <http://www.gnu.org/licenses/>.
 
 namespace vcms\module;
 
+use vcms\LibMessages;
+
 class LibModule
 {
-    public $id;
-    public $version;
-    public $name;
-    public $path;
-    public $pages;
-    public $includes;
-    public $headerStrings;
-    public $installScript;
-    public $uninstallScript;
-    public $updateScript;
-    public $menuElementsInternet;
-    public $menuElementsIntranet;
-    public $menuElementsAdministration;
+    public ?string $id = null;
+    public int|float|string|null $version = null;
+    public ?string $name = null;
+    public ?string $path = null;
+    /** @var array<int|string, \vcms\module\LibPage> */
+    public array $pages = [];
+    /** @var array<int|string, \vcms\module\LibInclude> */
+    public array $includes = [];
+    /** @var array<string> */
+    public array $headerStrings = [];
+    public ?string $installScript = null;
+    public ?string $uninstallScript = null;
+    public ?string $updateScript = null;
+    /** @var array<\vcms\menu\LibMenuElement> */
+    public array $menuElementsInternet = [];
+    /** @var array<\vcms\menu\LibMenuElement> */
+    public array $menuElementsIntranet = [];
+    /** @var array<\vcms\menu\LibMenuElement> */
+    public array $menuElementsAdministration = [];
 
+    /**
+     * @param array<string>|null $headerStrings
+     * @param array<int|string, \vcms\module\LibInclude>|null $includes
+     * @param array<\vcms\menu\LibMenuElement>|null $menuElementsAdministration
+     * @param array<\vcms\menu\LibMenuElement>|null $menuElementsInternet
+     * @param array<\vcms\menu\LibMenuElement>|null $menuElementsIntranet
+     * @param array<int|string, \vcms\module\LibPage>|null $pages
+     */
     public function __construct(
-        $id,
-        $name,
-        $version,
-        $path,
-        $pages,
-        $includes,
-        $headerStrings,
-        $installScript,
-        $uninstallScript,
-        $updateScript,
-        $menuElementsInternet,
-        $menuElementsIntranet,
-        $menuElementsAdministration
+        ?string $id,
+        ?string $name,
+        int|float|string|null $version,
+        ?string $path,
+        ?array $pages,
+        ?array $includes,
+        ?array $headerStrings,
+        ?string $installScript,
+        ?string $uninstallScript,
+        ?string $updateScript,
+        ?array $menuElementsInternet,
+        ?array $menuElementsIntranet,
+        ?array $menuElementsAdministration,
     ) {
-        global $libGlobal;
-
         if ($id == '') {
-            $libGlobal->errorTexts[] = 'Fehlende Module-Id';
+            LibMessages::addError('Fehlende Module-Id');
         }
 
         if ($version != '' && !is_numeric($version)) {
-            $libGlobal->errorTexts[] = 'Versionsangabe nicht numerisch';
+            LibMessages::addError('Versionsangabe nicht numerisch');
         }
 
         if ($name == '') {
-            $libGlobal->errorTexts[] = 'Fehlende Namensangabe';
+            LibMessages::addError('Fehlende Namensangabe');
         }
 
         if ($path == '') {
-            $libGlobal->errorTexts[] = 'Fehlender Modulpfad';
+            LibMessages::addError('Fehlender Modulpfad');
         }
 
         if (!is_array($pages)) {
-            $libGlobal->errorTexts[] = 'Fehlendes Array pages';
+            LibMessages::addError('Fehlendes Array pages');
         }
 
         if (!is_array($includes)) {
-            $libGlobal->errorTexts[] = 'Fehlendes Array includes';
+            LibMessages::addError('Fehlendes Array includes');
         }
 
         $this->id = $id;
         $this->version = $version;
         $this->name = $name;
         $this->path = $path;
-        $this->pages = $pages;
-        $this->includes = $includes;
+        $this->pages = $pages ?? [];
+        $this->includes = $includes ?? [];
 
         $this->installScript = $installScript;
         $this->uninstallScript = $uninstallScript;
         $this->updateScript = $updateScript;
 
-        $this->menuElementsInternet = $menuElementsInternet;
-        $this->menuElementsIntranet = $menuElementsIntranet;
-        $this->menuElementsAdministration = $menuElementsAdministration;
+        $this->menuElementsInternet = $menuElementsInternet ?? [];
+        $this->menuElementsIntranet = $menuElementsIntranet ?? [];
+        $this->menuElementsAdministration = $menuElementsAdministration ?? [];
 
-        $this->headerStrings = $headerStrings;
+        $this->headerStrings = $headerStrings ?? [];
     }
 
-    public function getId()
+    public function getId(): ?string
     {
         return $this->id;
     }
 
-    public function getName()
+    public function getName(): ?string
     {
         return $this->name;
     }
 
-    public function getVersion()
+    public function getVersion(): int|float|string|null
     {
         return $this->version;
     }
 
-    public function getPath()
+    public function getPath(): ?string
     {
         return $this->path;
     }
 
-    public function getPages()
+    /** @return array<int|string, \vcms\module\LibPage> */
+    public function getPages(): array
     {
         return $this->pages;
     }
 
-    public function getIncludes()
+    /** @return array<int|string, \vcms\module\LibInclude> */
+    public function getIncludes(): array
     {
         return $this->includes;
     }
 
-    public function getInstallScript()
+    public function getInstallScript(): ?string
     {
         return $this->installScript;
     }
 
-    public function getUninstallScript()
+    public function getUninstallScript(): ?string
     {
         return $this->uninstallScript;
     }
 
-    public function getUpdateScript()
+    public function getUpdateScript(): ?string
     {
         return $this->updateScript;
     }
 
-    public function getMenuElementsInternet()
+    /** @return array<\vcms\menu\LibMenuElement> */
+    public function getMenuElementsInternet(): array
     {
         return $this->menuElementsInternet;
     }
 
-    public function getMenuElementsIntranet()
+    /** @return array<\vcms\menu\LibMenuElement> */
+    public function getMenuElementsIntranet(): array
     {
         return $this->menuElementsIntranet;
     }
 
-    public function getMenuElementsAdministration()
+    /** @return array<\vcms\menu\LibMenuElement> */
+    public function getMenuElementsAdministration(): array
     {
         return $this->menuElementsAdministration;
     }
 
-    public function getHeaderStrings()
+    /** @return array<string> */
+    public function getHeaderStrings(): array
     {
         return $this->headerStrings;
     }

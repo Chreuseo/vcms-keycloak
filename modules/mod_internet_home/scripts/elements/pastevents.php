@@ -17,24 +17,27 @@ You should have received a copy of the GNU General Public License
 along with VCMS. If not, see <http://www.gnu.org/licenses/>.
 */
 
-if (!is_object($libGlobal)) {
+use vcms\LibDb;
+use vcms\LibGallery;
+use vcms\LibValue;
+
+if (!defined('VCMS')) {
     exit();
 }
 
-
-$stmt = $libDb->prepare('SELECT id FROM base_veranstaltung WHERE intern = 0 AND DATEDIFF(NOW(), datum) < 365 ORDER BY datum DESC');
+$stmt = LibDb::prepare('SELECT id FROM base_veranstaltung WHERE intern = 0 AND DATEDIFF(NOW(), datum) < 365 ORDER BY datum DESC');
 $stmt->execute();
 
 $maxNumberOfThumbnails = 6;
 $i = 0;
 
-$eventIds = [];
+$ids = [];
 
 while ($row = $stmt->fetch(PDO::FETCH_ASSOC)) {
-    $pictureId = $libGallery->getMainPictureId($row['id']);
+    $pictureId = LibGallery::getMainPictureId(LibValue::id($row['id']));
 
     if ($pictureId > -1) {
-        $eventIds[] = $row['id'];
+        $ids[] = $row['id'];
         $i++;
 
         if ($i > $maxNumberOfThumbnails - 1) {
@@ -43,25 +46,28 @@ while ($row = $stmt->fetch(PDO::FETCH_ASSOC)) {
     }
 }
 
-if (count($eventIds) > 0) {
+if (count($ids) > 0) {
     echo '<section id="pastevents" class="pastevents-box">';
-    echo '<div class="container-fluid">';
-    echo '<div class="row no-gutter">';
+    echo '<div class="grid grid-cols-12">';
 
-    foreach ($eventIds as $eventId) {
-        $stmt = $libDb->prepare('SELECT id, titel, datum, ort, intern FROM base_veranstaltung WHERE id = :id');
-        $stmt->bindValue(':id', $eventId);
+    foreach ($ids as $id) {
+        $stmt = LibDb::prepare('SELECT id, titel, datum, ort, intern FROM base_veranstaltung WHERE id = :id');
+        $stmt->bindValue(':id', $id);
         $stmt->execute();
         $row = $stmt->fetch(PDO::FETCH_ASSOC);
 
-        $pictureId = $libGallery->getMainPictureId($eventId);
+        if (!is_array($row)) {
+            continue;
+        }
 
-        echo '<div class="col-lg-4 col-sm-6">';
+        $pictureId = LibGallery::getMainPictureId(LibValue::id($id));
 
-        echo '<div class="card card-img">';
+        echo '<div class="col-span-12 lg:col-span-4 sm:col-span-6">';
+
+        echo '<div class="ui-card ui-card-img">';
         echo '<div class="img-frame">';
-        echo '<a href="index.php?pid=event&amp;id=' .$eventId. '" class="event-box">';
-        echo '<img src="api.php?iid=event_picture&amp;eventid=' .$eventId. '&amp;id=' .$pictureId . '" alt="" />';
+        echo '<a href="index.php?pid=event&amp;id=' . $id . '" class="event-box">';
+        echo '<img loading="lazy" decoding="async" src="api.php?iid=event_picture&amp;eventid=' . $id . '&amp;id=' . $pictureId . '" alt="" />';
         echo '<div class="event-box-caption">';
         echo '<div class="event-box-caption-content">';
         echo '<div class="event-name text-faded">';
@@ -79,7 +85,6 @@ if (count($eventIds) > 0) {
         echo '</div>';
     }
 
-    echo '</div>';
     echo '</div>';
     echo '</section>';
 }

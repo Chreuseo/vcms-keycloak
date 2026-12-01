@@ -21,30 +21,33 @@ namespace vcms;
 
 class LibMail
 {
-    public function createPHPMailer($fromName = '')
+    public static function createPHPMailer(?string $fromName = ''): \PHPMailer\PHPMailer\PHPMailer
     {
-        global $libConfig, $libGenericStorage;
-
-        $smtpPort = $libGenericStorage->loadValue('base_core', 'smtp_port');
+        $port = LibGenericStorage::loadValue('base_core', 'smtp_port');
 
         $mail = new \PHPMailer\PHPMailer\PHPMailer();
-        $mail->setFrom($libConfig->emailInfo, $fromName);
+        $mail->setFrom(LibSystemConfig::get()->emailInfo, (string) $fromName);
         $mail->CharSet = 'UTF-8';
 
         $mail->isSMTP();
         $mail->SMTPAuth = true;
-        $mail->Host = $libGenericStorage->loadValue('base_core', 'smtp_host');
-        $mail->Port = $smtpPort;
-        $mail->Username = $libGenericStorage->loadValue('base_core', 'smtp_username');
-        $mail->Password = $libGenericStorage->loadValue('base_core', 'smtp_password');
+        $mail->Host = LibValue::string(LibGenericStorage::loadValue('base_core', 'smtp_host'));
 
-        if ($smtpPort == 465) {
+        // Without a configured port PHPMailer keeps its default, as it did for the former null
+        if ($port !== null && $port !== '') {
+            $mail->Port = LibValue::int($port);
+        }
+
+        $mail->Username = LibValue::string(LibGenericStorage::loadValue('base_core', 'smtp_username'));
+        $mail->Password = LibValue::string(LibGenericStorage::loadValue('base_core', 'smtp_password'));
+
+        if ($port == 465) {
             $mail->SMTPSecure = \PHPMailer\PHPMailer\PHPMailer::ENCRYPTION_SMTPS;
-        } elseif ($smtpPort == 587) {
+        } elseif ($port == 587) {
             $mail->SMTPSecure = \PHPMailer\PHPMailer\PHPMailer::ENCRYPTION_STARTTLS;
         }
 
-        if ($libGenericStorage->loadValue('base_core', 'smtp_debug') == '1') {
+        if (LibGenericStorage::loadValue('base_core', 'smtp_debug') == '1') {
             $mail->SMTPDebug = 2;
             $mail->Debugoutput = 'html';
         }

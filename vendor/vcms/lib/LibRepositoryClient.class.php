@@ -19,43 +19,45 @@ along with VCMS. If not, see <http://www.gnu.org/licenses/>.
 
 namespace vcms;
 
+use PDO;
+
 class LibRepositoryClient
 {
-    public $repoHostname;
-    public $modulesRelativeDirectoryPath = 'modules';
-    public $engineUpdateScript = 'vendor/vcms/install/update.php';
-    public $tempRelativeDirectoryPath = 'temp';
-    public $tempAbsoluteDirectoryPath;
+    private const MODULES_RELATIVE_DIRECTORY_PATH = 'modules';
+    private const ENGINE_UPDATE_SCRIPT = 'vendor/vcms/install/update.php';
+    private const TEMP_RELATIVE_DIRECTORY_PATH = 'temp';
 
-    public function __construct()
+    // Seconds after which an unfinished update run counts as aborted
+    private const UPDATE_RUN_TIMEOUT = 600;
+    private const UPDATE_RUN_MAX_ATTEMPTS = 3;
+
+    public static function getRepoHostname(): string
     {
-        global $libGlobal, $libFilesystem;
-
-        $this->repoHostname = 'api.' . $libGlobal->vcmsHostname;
-        $this->tempAbsoluteDirectoryPath = $libFilesystem->getAbsolutePath($this->tempRelativeDirectoryPath);
+        return 'api.' . LibGlobal::VCMS_HOSTNAME;
     }
 
-    public function getModuleVersions()
+    public static function getTempAbsoluteDirectoryPath(): string
     {
-        global $libGlobal, $libHttp, $libModuleHandler;
+        return LibFilesystem::getAbsolutePath(self::TEMP_RELATIVE_DIRECTORY_PATH);
+    }
 
-        $manifestUrl = 'http://' .$this->repoHostname. '/manifest.json?id=' .$libGlobal->getSiteUrlAuthority(). '&version=' .$libGlobal->version;
-        $modules = $libHttp->get($manifestUrl);
-
-        if (!is_array($modules)) {
-            $modules = json_decode($modules, true);
-        }
+    /** @return array<mixed> */
+    public static function getModuleVersions(): array
+    {
+        $url = 'http://' . self::getRepoHostname() . '/manifest.json?id=' . LibGlobal::getSiteUrlAuthority() . '&version=' . LibGlobal::VERSION;
+        $modules = json_decode(LibHttp::get($url) ?? '', true);
 
         if (!is_array($modules)) {
             $modules = [];
         }
 
-        foreach ($libModuleHandler->getModules() as $module) {
-            $isBaseModule = substr($module->getId(), 0, 5) == 'base_';
+        // The modules are keyed by their id
+        foreach (array_keys(LibModuleHandler::getModules()) as $id) {
+            $isBaseModule = substr((string) $id, 0, 5) == 'base_';
 
             if (!$isBaseModule) {
-                if (!array_key_exists($module->getId(), $modules)) {
-                    $modules[$module->getId()] = '';
+                if (!array_key_exists($id, $modules)) {
+                    $modules[$id] = '';
                 }
             }
         }
@@ -65,196 +67,345 @@ class LibRepositoryClient
         return $modules;
     }
 
-    public function getModuleStates()
+    /**
+     * @return bool[]
+     */
+    public static function getModuleStates(): array
     {
-        global $libGlobal, $libModuleHandler;
-
-        $moduleVersions = $this->getModuleVersions();
+        $versions = self::getModuleVersions();
         $result = [];
 
-        foreach ($moduleVersions as $key => $newVersion) {
+        foreach ($versions as $key => $version) {
             if ($key == 'engine') {
-                $result['engine'] = ((float) $newVersion) > ((float) $libGlobal->version);
-            } elseif ($libModuleHandler->moduleIsAvailable($key)) {
-                $module = $libModuleHandler->getModuleByModuleid($key);
-                $result[$key] = ((float) $newVersion) > ((float) $module->getVersion());
+                $result['engine'] = self::isNewerVersion($version, LibGlobal::VERSION);
+            } elseif (LibModuleHandler::moduleIsAvailable($key)) {
+                $module = LibModuleHandler::getModuleByModuleid($key);
+                $result[$key] = self::isNewerVersion($version, $module?->getVersion());
             }
         }
 
         return $result;
     }
 
-    public function installModule($module)
+    /*
+    * Whether the version in the repository is newer than the installed one. Versions are compared
+    * as floats, so 15.5 is newer than 15.42. A module that the repository does not list has the
+    * version '' and is never newer.
+    */
+    public static function isNewerVersion(mixed $available, mixed $installed): bool
     {
-        global $libHttp, $libModuleHandler, $libFilesystem;
+        return (float) LibValue::number($available) > (float) LibValue::number($installed);
+    }
 
-        // globals required for install/update scripts
-        global $libGlobal, $libDb;
+    public static function installModule(?string $module): void
+    {
+        if (!self::isValidModuleName($module)) {
+            LibMessages::addError('Ungültiger Modulname.');
+            return;
+        }
 
-        $tarRelativeFilePath = $this->tempRelativeDirectoryPath. '/' .$module. '.tar';
-        $tarAbsoluteFilePath = $libFilesystem->getAbsolutePath($tarRelativeFilePath);
+        $tarRelativeFilePath = self::TEMP_RELATIVE_DIRECTORY_PATH . '/' . $module . '.tar';
+        $tarAbsoluteFilePath = LibFilesystem::getAbsolutePath($tarRelativeFilePath);
 
-        $tempModuleRelativeDirectoryPath = $this->tempRelativeDirectoryPath. '/' .$module;
-        $tempModuleAbsoluteDirectoryPath = $libFilesystem->getAbsolutePath($tempModuleRelativeDirectoryPath);
+        $tempModuleRelativeDirectoryPath = self::TEMP_RELATIVE_DIRECTORY_PATH . '/' . $module;
+        $tempModuleAbsoluteDirectoryPath = LibFilesystem::getAbsolutePath($tempModuleRelativeDirectoryPath);
 
-        $moduleRelativeDirectoryPath = $this->modulesRelativeDirectoryPath. '/' .$module;
-        $moduleAbsoluteDirectoryPath = $libFilesystem->getAbsolutePath($moduleRelativeDirectoryPath);
+        $moduleRelativeDirectoryPath = self::MODULES_RELATIVE_DIRECTORY_PATH . '/' . $module;
+        $moduleAbsoluteDirectoryPath = LibFilesystem::getAbsolutePath($moduleRelativeDirectoryPath);
 
         $isUpdate = is_dir($moduleAbsoluteDirectoryPath);
 
-        $libGlobal->notificationTexts[] = 'Lade Modulpaket aus dem Repository.';
-        $libHttp->get('http://' .$this->repoHostname. '/packages/'. $module. '.tar', $tarAbsoluteFilePath);
+        LibMessages::addNotification('Lade Modulpaket aus dem Repository.');
 
-        //untar module package
+        if (!LibHttp::download('http://' . self::getRepoHostname() . '/packages/' . $module . '.tar', $tarAbsoluteFilePath)) {
+            LibMessages::addError('Das Modulpaket konnte nicht aus dem Repository geladen werden.');
+            return;
+        }
+
         $tar = new \pear\Archive\Archive_Tar($tarAbsoluteFilePath);
-        $libGlobal->notificationTexts[] = 'Entpacke das Paket in den temp-Ordner.';
-        $tar->extract($this->tempRelativeDirectoryPath. '/');
+        LibMessages::addNotification('Entpacke das Paket in den temp-Ordner.');
+        $tar->extract(self::TEMP_RELATIVE_DIRECTORY_PATH . '/');
 
         if (is_dir($tempModuleAbsoluteDirectoryPath)) {
-            if (is_file($tempModuleAbsoluteDirectoryPath. '/meta.json')) {
+            if (is_file($tempModuleAbsoluteDirectoryPath . '/' . LibModuleHandler::MANIFEST_FILE)) {
                 if (!$isUpdate) {
-                    $libFilesystem->copyDirectory($tempModuleRelativeDirectoryPath, $moduleRelativeDirectoryPath);
+                    LibFilesystem::copyDirectory($tempModuleRelativeDirectoryPath, $moduleRelativeDirectoryPath);
                 } else {
                     $filesToDelete = array_diff(scandir($moduleAbsoluteDirectoryPath), ['.', '..', 'custom']);
 
                     foreach ($filesToDelete as $file) {
-                        $fileRelativePath = $moduleRelativeDirectoryPath. '/' .$file;
-                        $fileAbsolutePath = $libFilesystem->getAbsolutePath($fileRelativePath);
+                        $fileRelativePath = $moduleRelativeDirectoryPath . '/' . $file;
+                        $fileAbsolutePath = LibFilesystem::getAbsolutePath($fileRelativePath);
 
                         if (is_dir($fileAbsolutePath)) {
-                            $libGlobal->notificationTexts[] = 'Lösche ' .$fileRelativePath. '.';
-                            $libFilesystem->deleteDirectory($fileRelativePath);
+                            LibMessages::addNotification('Lösche ' . $fileRelativePath . '.');
+                            LibFilesystem::deleteDirectory($fileRelativePath);
                         } elseif (is_file($fileAbsolutePath)) {
-                            $libGlobal->notificationTexts[] = 'Lösche ' .$fileRelativePath. '.';
+                            LibMessages::addNotification('Lösche ' . $fileRelativePath . '.');
                             unlink($fileAbsolutePath);
                         }
                     }
 
-                    $libGlobal->notificationTexts[] = 'Kopiere aktualisiertes Modul in den Modulordner ' .$moduleRelativeDirectoryPath. '.';
+                    LibMessages::addNotification('Kopiere aktualisiertes Modul in den Modulordner ' . $moduleRelativeDirectoryPath . '.');
 
                     $filesToCopy = array_diff(scandir($tempModuleAbsoluteDirectoryPath), ['.', '..']);
 
                     foreach ($filesToCopy as $file) {
-                        $fileRelativePath = $tempModuleRelativeDirectoryPath. '/' .$file;
-                        $fileAbsolutePath = $libFilesystem->getAbsolutePath($fileRelativePath);
+                        $fileRelativePath = $tempModuleRelativeDirectoryPath . '/' . $file;
+                        $fileAbsolutePath = LibFilesystem::getAbsolutePath($fileRelativePath);
 
                         if ($file == 'custom') {
-                            $libFilesystem->mergeDirectory($fileRelativePath, $moduleRelativeDirectoryPath. '/' .$file);
+                            LibFilesystem::mergeDirectory($fileRelativePath, $moduleRelativeDirectoryPath . '/' . $file);
                         } elseif (is_dir($fileAbsolutePath)) {
-                            $libFilesystem->copyDirectory($fileRelativePath, $moduleRelativeDirectoryPath. '/' .$file);
+                            LibFilesystem::copyDirectory($fileRelativePath, $moduleRelativeDirectoryPath . '/' . $file);
                         } elseif (is_file($fileAbsolutePath)) {
-                            copy($fileRelativePath, $moduleRelativeDirectoryPath. '/' .$file);
+                            copy($fileRelativePath, $moduleRelativeDirectoryPath . '/' . $file);
                         }
                     }
                 }
 
-                $this->refreshModuleHandler();
+                self::refreshModuleHandler();
 
-                $moduleObject = $libModuleHandler->getModuleByModuleid($module);
+                $moduleObject = LibModuleHandler::getModuleByModuleid($module);
 
-                if (!$isUpdate && $moduleObject->getInstallScript() != '') {
-                    $libGlobal->notificationTexts[] = 'Führe Installationsskript des Moduls aus.';
-                    $scriptAbsolutePath = $libFilesystem->getAbsolutePath($moduleObject->getPath(). '/' .$moduleObject->getInstallScript());
+                // A manifest that does not parse leaves the module unloaded; the parser has reported why
+                if ($moduleObject === null) {
+                    LibMessages::addError('Das Modul ' . $module . ' wurde kopiert, konnte aber nicht geladen werden. Prüfe seine ' . LibModuleHandler::MANIFEST_FILE . '.');
+                } elseif (!$isUpdate && $moduleObject->getInstallScript() != '') {
+                    LibMessages::addNotification('Führe Installationsskript des Moduls aus.');
+                    $scriptAbsolutePath = LibFilesystem::getAbsolutePath($moduleObject->getPath() . '/' . $moduleObject->getInstallScript());
                     include($scriptAbsolutePath);
                 } elseif ($isUpdate && $moduleObject->getUpdateScript() != '') {
-                    $libGlobal->notificationTexts[] = 'Führe Aktualisierungsskript des Moduls aus.';
-                    $scriptAbsolutePath = $libFilesystem->getAbsolutePath($moduleObject->getPath(). '/' .$moduleObject->getUpdateScript());
+                    LibMessages::addNotification('Führe Aktualisierungsskript des Moduls aus.');
+                    $scriptAbsolutePath = LibFilesystem::getAbsolutePath($moduleObject->getPath() . '/' . $moduleObject->getUpdateScript());
                     include($scriptAbsolutePath);
                 }
             } else {
-                $libGlobal->errorTexts[] = 'Das heruntergeladene Modulpaket enthält keine meta.json';
+                LibMessages::addError('Das heruntergeladene Modulpaket enthält keine ' . LibModuleHandler::MANIFEST_FILE);
             }
         } else {
-            $libGlobal->errorTexts[] = 'Das heruntergeladene Modulpaket konnte nicht entpackt werden.';
+            LibMessages::addError('Das heruntergeladene Modulpaket konnte nicht entpackt werden.');
         }
 
-        //delete temporary module folder
-        $libGlobal->notificationTexts[] = 'Lösche temporäres Modulpaket ' .$tarRelativeFilePath. '.';
+        LibMessages::addNotification('Lösche temporäres Modulpaket ' . $tarRelativeFilePath . '.');
         @unlink($tarAbsoluteFilePath);
 
-        $libGlobal->notificationTexts[] = 'Lösche temporären Modulordner ' .$tempModuleRelativeDirectoryPath. '.';
+        LibMessages::addNotification('Lösche temporären Modulordner ' . $tempModuleRelativeDirectoryPath . '.');
 
         if (is_dir($tempModuleAbsoluteDirectoryPath)) {
-            $libFilesystem->deleteDirectory($tempModuleRelativeDirectoryPath);
+            LibFilesystem::deleteDirectory($tempModuleRelativeDirectoryPath);
         }
     }
 
-    public function uninstallModule($module)
+    public static function uninstallModule(?string $module): void
     {
-        global $libModuleHandler, $libFilesystem;
+        if (!self::isValidModuleName($module)) {
+            LibMessages::addError('Ungültiger Modulname.');
+            return;
+        }
 
-        // globals required for install/update scripts
-        global $libGlobal, $libDb;
-
-        $moduleRelativeDirectoryPath = $this->modulesRelativeDirectoryPath. '/' .$module;
-        $moduleObject = $libModuleHandler->getModuleByModuleid($module);
+        $moduleRelativeDirectoryPath = self::MODULES_RELATIVE_DIRECTORY_PATH . '/' . $module;
+        $moduleObject = LibModuleHandler::getModuleByModuleid($module);
 
         if (is_object($moduleObject) && $moduleObject->getUninstallScript() != '') {
-            $libGlobal->notificationTexts[] = 'Führe Deinstallationsskript des Moduls aus.';
-            $scriptAbsolutePath = $libFilesystem->getAbsolutePath($moduleObject->getPath(). '/'. $moduleObject->getUninstallScript());
+            LibMessages::addNotification('Führe Deinstallationsskript des Moduls aus.');
+            $scriptAbsolutePath = LibFilesystem::getAbsolutePath($moduleObject->getPath() . '/' . $moduleObject->getUninstallScript());
             include($scriptAbsolutePath);
         }
 
-        //delete module directory
-        $libGlobal->notificationTexts[] = 'Lösche den Modulordner ' .$moduleRelativeDirectoryPath. '.';
-        $libFilesystem->deleteDirectory($moduleRelativeDirectoryPath);
+        LibMessages::addNotification('Lösche den Modulordner ' . $moduleRelativeDirectoryPath . '.');
+        LibFilesystem::deleteDirectory($moduleRelativeDirectoryPath);
 
-        $this->refreshModuleHandler();
+        self::refreshModuleHandler();
     }
 
-    public function updateEngine()
+    // Module names become directory and file names, so they must not contain path separators or dots
+    private static function isValidModuleName(?string $module): bool
     {
-        global $libHttp, $libFilesystem, $libCronjobs;
-        // globals required for install/update scripts
-        global $libGlobal, $libDb, $libGenericStorage;
+        return is_string($module) && preg_match('/^[a-z0-9_]+$/', $module) === 1;
+    }
 
-        $tarRelativeFilePath = $this->tempRelativeDirectoryPath. '/engine.tar';
-        $tarAbsoluteFilePath = $libFilesystem->getAbsolutePath($tarRelativeFilePath);
+    public static function updateEngine(): void
+    {
+        $tarRelativeFilePath = self::TEMP_RELATIVE_DIRECTORY_PATH . '/engine.tar';
+        $tarAbsoluteFilePath = LibFilesystem::getAbsolutePath($tarRelativeFilePath);
 
-        $tempEngineRelativeDirectoryPath = $this->tempRelativeDirectoryPath. '/engine';
-        $tempEngineAbsoluteDirectoryPath = $libFilesystem->getAbsolutePath($tempEngineRelativeDirectoryPath);
+        $tempEngineRelativeDirectoryPath = self::TEMP_RELATIVE_DIRECTORY_PATH . '/engine';
+        $tempEngineAbsoluteDirectoryPath = LibFilesystem::getAbsolutePath($tempEngineRelativeDirectoryPath);
 
-        $libGlobal->notificationTexts[] = 'Lade Enginepaket aus dem Repository.';
-        $libHttp->get('http://' .$this->repoHostname. '/packages/engine.tar', $tarAbsoluteFilePath);
+        LibMessages::addNotification('Lade Enginepaket aus dem Repository.');
+
+        if (!LibHttp::download('http://' . self::getRepoHostname() . '/packages/engine.tar', $tarAbsoluteFilePath)) {
+            LibMessages::addError('Das Enginepaket konnte nicht aus dem Repository geladen werden.');
+            return;
+        }
 
         $tar = new \pear\Archive\Archive_Tar($tarRelativeFilePath);
-        $libGlobal->notificationTexts[] = 'Entpacke Enginepaket in den temp-Ordner.';
-        $tar->extract($this->tempRelativeDirectoryPath. '/');
+        LibMessages::addNotification('Entpacke Enginepaket in den temp-Ordner.');
+        $tar->extract(self::TEMP_RELATIVE_DIRECTORY_PATH . '/');
 
         if (!is_dir($tempEngineAbsoluteDirectoryPath)) {
-            $libGlobal->errorTexts[] = 'Das Enginepaket konnte nicht entpackt werden.';
-        } elseif (!is_file($tempEngineAbsoluteDirectoryPath. '/index.php')) {
-            $libGlobal->errorTexts[] = 'Das Enginepaket ist fehlerhaft.';
+            LibMessages::addError('Das Enginepaket konnte nicht entpackt werden.');
+        } elseif (!is_file($tempEngineAbsoluteDirectoryPath . '/index.php')) {
+            LibMessages::addError('Das Enginepaket ist fehlerhaft.');
         } else {
-            $libCronjobs->deleteFiles();
+            LibCronjobs::deleteFiles();
 
-            unlink($libFilesystem->getAbsolutePath('api.php'));
-            unlink($libFilesystem->getAbsolutePath('index.php'));
+            unlink(LibFilesystem::getAbsolutePath('api.php'));
+            unlink(LibFilesystem::getAbsolutePath('index.php'));
 
-            $libFilesystem->deleteDirectory('vendor');
+            LibFilesystem::deleteDirectory('vendor');
 
-            $libGlobal->notificationTexts[] = 'Installiere neue Engine.';
-            $libFilesystem->copyDirectory($tempEngineRelativeDirectoryPath, '.');
+            LibMessages::addNotification('Installiere neue Engine.');
+            LibFilesystem::copyDirectory($tempEngineRelativeDirectoryPath, '.');
 
-            $libGlobal->notificationTexts[] = 'Führe Aktualisierungsskript der Engine aus.';
-            $scriptAbsolutePath = $libFilesystem->getAbsolutePath($this->engineUpdateScript);
-            include($scriptAbsolutePath);
+            // The classes of the old engine are still loaded in this request, so the update scripts
+            // run on the next request, see runUpdatesAfterEngineChange()
+            LibMessages::addNotification('Die Aktualisierungsskripte laufen beim nächsten Seitenaufruf.');
         }
     }
 
-    public function refreshModuleHandler()
+    /*
+    * Runs the update scripts of the engine and of all modules once after the engine version has
+    * changed, whether the engine was updated by the module manager, by the auto-update or by
+    * hand. The scripts run on the first request of the new engine, because the request that
+    * copied the new engine still has the classes of the old engine loaded. They are idempotent.
+    */
+    public static function runUpdatesAfterEngineChange(): void
     {
-        global $libModuleHandler;
+        $state = LibGenericStorage::loadValue('base_core', 'engine_version');
 
-        $libModuleHandler = new \vcms\LibModuleHandler();
-        $libModuleHandler->initModules();
+        if ($state === LibGlobal::VERSION) {
+            return;
+        }
+
+        $runningState = self::claimUpdateRun($state);
+
+        if ($runningState === null) {
+            return;
+        }
+
+        // The run happens in the request of an arbitrary visitor, who must not be able to abort it
+        ignore_user_abort(true);
+        @set_time_limit(0);
+
+        // The messages of the scripts must not appear on the page of an arbitrary visitor
+        $succeeded = true;
+
+        $messages = LibMessages::capture(function () use (&$succeeded): void {
+            $succeeded = self::runUpdateScript(self::ENGINE_UPDATE_SCRIPT) && $succeeded;
+
+            // The modules were loaded before the engine update script ran, which may have changed
+            // them, e.g. renamed their manifests; reload them so that their update scripts run
+            self::refreshModuleHandler();
+
+            foreach (LibModuleHandler::getModules() as $module) {
+                if ($module->getUpdateScript() != '') {
+                    $succeeded = self::runUpdateScript($module->getPath() . '/' . $module->getUpdateScript()) && $succeeded;
+                }
+            }
+        });
+
+        foreach ($messages['errors'] as $error) {
+            error_log('VCMS update to engine ' . LibGlobal::VERSION . ': ' . $error);
+        }
+
+        if ($succeeded) {
+            // Stored only after the run, so that an aborted run is repeated
+            LibGenericStorage::saveValue('base_core', 'engine_version', LibGlobal::VERSION);
+        } else {
+            // A failed script, e.g. after a lock wait timeout, is repeated with the whole run on the
+            // next request: the start timestamp 0 marks the run as aborted and keeps its attempt count
+            $attempt = substr($runningState, (int) strrpos($runningState, ':') + 1);
+            self::swapUpdateState($runningState, 'running:0:' . $attempt);
+        }
     }
 
-    public function resetTempDirectory()
+    /*
+    * The state in base_core/engine_version is the version whose updates are done, or
+    * running:<start timestamp>:<attempt> while a run is in progress. A run that has not finished
+    * after UPDATE_RUN_TIMEOUT seconds was aborted and is repeated, as is a run with a failed
+    * script, which is marked with the start timestamp 0; both at most UPDATE_RUN_MAX_ATTEMPTS
+    * times. Of several simultaneous requests only the one that swaps the state runs the updates.
+    * Returns the state of the claimed run, or null if this request does not run the updates.
+    */
+    private static function claimUpdateRun(mixed $state): ?string
     {
-        global $libFilesystem;
+        $attempt = 0;
 
-        $libFilesystem->deleteDirectory($this->tempRelativeDirectoryPath);
-        @mkdir($this->tempAbsoluteDirectoryPath);
+        if (is_string($state) && preg_match('/^running:([0-9]+):([0-9]+)$/', $state, $matches)) {
+            if ((int) $matches[1] > time() - self::UPDATE_RUN_TIMEOUT) {
+                return null;
+            }
+
+            $attempt = (int) $matches[2];
+
+            if ($attempt >= self::UPDATE_RUN_MAX_ATTEMPTS) {
+                if (self::swapUpdateState($state, LibGlobal::VERSION)) {
+                    error_log('VCMS update to engine ' . LibGlobal::VERSION . ': aborted or failed ' . $attempt . ' times, given up');
+                }
+
+                return null;
+            }
+        }
+
+        $runningState = 'running:' . time() . ':' . ($attempt + 1);
+
+        return self::swapUpdateState(is_string($state) ? $state : null, $runningState) ? $runningState : null;
+    }
+
+    /*
+    * Compare and swap on the state; true only for the request whose statement changed it
+    */
+    private static function swapUpdateState(?string $expectedState, string $newState): bool
+    {
+        if ($expectedState === null) {
+            // The primary key lets only one of several simultaneous inserts succeed
+            $stmt = LibDb::prepare("INSERT IGNORE INTO sys_genericstorage (moduleid, array_name, position, value) VALUES ('base_core', 'engine_version', 0, :value)");
+            $stmt->bindValue(':value', $newState);
+
+            if ($stmt->execute() && $stmt->rowCount() == 1) {
+                return true;
+            }
+        }
+
+        $stmt = LibDb::prepare("UPDATE sys_genericstorage SET value = :value WHERE moduleid = 'base_core' AND array_name = 'engine_version' AND position = 0 AND value <=> :expected");
+        $stmt->bindValue(':value', $newState);
+        $stmt->bindValue(':expected', $expectedState, $expectedState === null ? PDO::PARAM_NULL : PDO::PARAM_STR);
+
+        return $stmt->execute() && $stmt->rowCount() == 1;
+    }
+
+    /*
+    * Returns false if a statement of the script failed. That ends the script, but the update
+    * scripts of the other modules still run.
+    */
+    private static function runUpdateScript(string $scriptRelativePath): bool
+    {
+        $scriptAbsolutePath = LibFilesystem::getAbsolutePath($scriptRelativePath);
+
+        if (!is_file($scriptAbsolutePath)) {
+            return true;
+        }
+
+        try {
+            include($scriptAbsolutePath);
+        } catch (\PDOException $e) {
+            LibMessages::addError('Fehler in ' . $scriptRelativePath . ': ' . $e->getMessage());
+            return false;
+        }
+
+        return true;
+    }
+
+    public static function refreshModuleHandler(): void
+    {
+        LibModuleHandler::initModules();
+    }
+
+    public static function resetTempDirectory(): void
+    {
+        LibFilesystem::deleteDirectory(self::TEMP_RELATIVE_DIRECTORY_PATH);
+        @mkdir(self::getTempAbsoluteDirectoryPath());
     }
 }

@@ -17,33 +17,29 @@ You should have received a copy of the GNU General Public License
 along with VCMS. If not, see <http://www.gnu.org/licenses/>.
 */
 
-if (!is_object($libGlobal)) {
+use vcms\LibIcon;
+use vcms\LibSystemConfig;
+
+if (!defined('VCMS')) {
     exit();
 }
 
-
-$associationSchema = $libAssociation->getAssociationSchema();
-
-echo '<script type="application/ld+json">';
-echo str_replace(['<', '>', '&'], ['\u003c', '\u003e', '\u0026'], json_encode($associationSchema));
-echo '</script>';
-
 echo '<section class="contact-box">';
-echo '<div class="container">';
-echo '<div class="row">';
-echo '<div class="col-lg-8 offset-lg-2 text-center">';
+echo '<div class="ui-container">';
+echo '<div class="grid grid-cols-12 gap-6">';
+echo '<div class="text-center col-span-12 lg:col-span-8 lg:col-start-3 flex flex-col gap-4">';
 
 echo '<h1 class="section-heading">Kontakt</h1>';
 echo '<hr>';
-echo '<p class="mb-4">Interesse geweckt? Großartig! Melde Dich bei uns und wir antworten Dir schnellstmöglich.</p>';
+echo '<p>Interesse geweckt? Großartig! Melde Dich bei uns und wir antworten Dir schnellstmöglich.</p>';
 echo '</div>';
-echo '<div class="col-lg-4 offset-lg-2 text-center">';
-echo '<i class="fa fa-phone fa-3x sr-contact reveal"></i>';
-echo '<p class="mb-4">' .$libConfig->verbindungTelefon. '</p>';
+echo '<div class="text-center col-span-12 lg:col-span-4 lg:col-start-3">';
+echo LibIcon::get('phone', 'size-12 sr-contact reveal');
+echo '<p>' . LibSystemConfig::get()->verbindungTelefon . '</p>';
 echo '</div>';
-echo '<div class="col-lg-4 text-center">';
-echo '<i class="fa fa-envelope-o fa-3x sr-contact reveal"></i>';
-echo '<p class="mb-4">' .$libConfig->emailInfo. '</p>';
+echo '<div class="text-center col-span-12 lg:col-span-4">';
+echo LibIcon::get('mail', 'size-12 sr-contact reveal');
+echo '<p>' . LibSystemConfig::get()->emailInfo . '</p>';
 
 echo '</div>';
 echo '</div>';

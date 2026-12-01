@@ -1,200 +1,175 @@
 /*
-* Position and background colour are set here and not via the Bootstrap classes
-* fixed-top / bg-white, because those set their property with !important and would
-* win over the affix-top state below and over navigation_transparent.css.
-*/
-.navbar {
-	position: fixed;
-	top: 0;
-	right: 0;
-	left: 0;
-	z-index: 1030;
-	background-color: white;
-	border-color: transparent;
-	box-shadow: 0 1px 6px rgba(0, 0, 0, .2);
-}
-
-@media(min-width: 768px){
-	.navbar.affix-top {
-		position: absolute;
-	}
-}
-
-/*
-* Below the expand breakpoint the navbar is fixed and grows downwards with the opened
-* menus, so a menu that is taller than the viewport used to be unreachable. Bootstrap 3
-* capped .navbar-collapse with max-height and overflow-y, Bootstrap 5 dropped that rule.
-* The cap is placed on the navbar and not on .navbar-collapse, because the intranet has
-* two collapse elements that are toggled together and would otherwise get one scroll area
-* each, together exceeding the viewport again. dvh keeps the cap in sync with the visible
-* viewport while mobile browsers show or hide their toolbars.
-*/
-@media(max-width: 767px){
-	.navbar {
-		max-height: 100vh;
-		max-height: 100dvh;
-		overflow-y: auto;
-		overscroll-behavior: contain;
-	}
-}
-
-.navbar,
-.navbar a {
-	transition: all 0.35s;
-}
-
-/*
-* The navbar container is a wrapping flex row. The logo occupies a full row of its
-* own, the brand and the internet menu share the next row, the intranet menu gets
-* the third row. Flex bases replace the floats of the Bootstrap 3 layout, because
-* float has no effect on flex items.
+* Navbar. Below the breakpoint md the menus are collapsed behind the toggler and stacked
+* vertically, from md upwards they are rows. The navbar is rendered with the class affix-top;
+* screen.js replaces it with affix while the page is scrolled.
 *
-* flex-wrap has to be set explicitly: navbar-expand-md sets flex-wrap: nowrap on the
-* navbar from 768px upwards and the container inherits that, which would force all
-* rows onto a single line.
+* The navbar container is a wrapping flex row. The logo occupies a full row of its own, the
+* brand and the internet menu share the next row, the intranet menu gets the third row.
+*
+* Brand and links are scoped to .ui-navbar, so that they keep their colour against the link
+* colour of the installation styles (a:link).
 */
-.navbar .container {
-	flex-wrap: wrap;
-	justify-content: flex-start;
-}
+.ui-navbar {
+	@apply fixed inset-x-0 top-0 z-1030 flex items-center bg-white py-2 shadow-md transition-all duration-300;
 
-.navbar #logo {
-	flex: 0 0 100%;
-	height: 75px;
-}
+	/* The navbar is the same on every page, so a view transition keeps it instead of fading it */
+	view-transition-name: navbar;
 
-@media(max-width: 767px){
-	.navbar #logo {
-		flex: 0 0 50px;
-		height: 50px;
+	/*
+	* Below md the navbar grows downwards with the opened menus, so a menu that is taller
+	* than the viewport would be unreachable. The cap is placed on the navbar and not on
+	* .ui-navbar-collapse, because the intranet has two collapse elements that are toggled
+	* together and would otherwise get one scroll area each.
+	*/
+	@variant max-md {
+		@apply max-h-dvh overflow-y-auto overscroll-contain;
 	}
 }
 
-.navbar.affix #logo {
-	flex: 0 0 50px;
-	height: 50px;
-}
-
-@media(min-width: 768px){
-	.navbar .navbar-internet {
-		flex: 1 1 auto;
-		justify-content: flex-end;
-		margin-left: auto;
-	}
-
-	.navbar .navbar-intranet {
-		flex: 0 0 100%;
-		justify-content: flex-end;
+.ui-navbar.affix-top {
+	@variant md {
+		@apply absolute;
 	}
 }
 
-.navbar .navbar-brand {
-	color: inherit;
-	font-weight: 500;
-	text-transform: uppercase;
-	padding-top: 0;
-	padding-bottom: 0;
+.ui-navbar > .ui-container {
+	@apply flex flex-wrap items-center justify-start;
 }
 
-.navbar .navbar-brand:hover,
-.navbar .navbar-brand:focus {
-	color: #111;
+.ui-navbar a {
+	@apply transition-all duration-300;
 }
 
-@media(max-width: 767px){
-	.navbar .navbar-brand {
-		padding-left: 5px;
+.ui-navbar #logo {
+	@apply h-[75px] flex-[0_0_100%];
+
+	@variant max-md {
+		@apply h-[50px] flex-[0_0_50px];
 	}
 }
 
-@media(min-width: 768px) {
-	.navbar.affix .navbar-brand {
+.ui-navbar.affix #logo {
+	@apply h-[50px] flex-[0_0_50px];
+}
+
+.ui-navbar .ui-navbar-brand {
+	@apply mr-4 py-0 text-xl font-medium whitespace-nowrap text-inherit uppercase no-underline hover:text-zinc-950 focus:text-zinc-950;
+
+	@variant max-md {
+		@apply pl-1;
+	}
+}
+
+.ui-navbar.affix .ui-navbar-brand {
+	@variant md {
 		font-size: 1.1em;
 	}
 }
 
-.navbar .navbar-toggler {
-	font-weight: 500;
-	color: inherit;
-	text-transform: uppercase;
-	border-color: transparent;
-	margin-left: auto;
-}
+.ui-navbar-toggler {
+	@apply ml-auto rounded-md border-0 bg-transparent px-3 py-1 leading-none font-medium text-inherit uppercase;
+	@apply focus-visible:ring-3 focus-visible:ring-zinc-400/50 focus-visible:outline-none;
 
-.navbar .navbar-toggler:focus,
-.navbar .navbar-toggler:hover {
-	background-color: inherit;
-}
-
-.navbar .nav-link,
-.navbar .nav-link:focus {
-	font-weight: 500;
-	color: inherit;
-}
-
-.navbar .nav-link:hover,
-.navbar .nav-link:focus:hover {
-	color: #111;
-}
-
-.navbar .nav-link.active,
-.navbar .nav-link.active:focus {
-	color: #111;
-	background-color: transparent;
-}
-
-.navbar .nav-link.active:hover,
-.navbar .nav-link.active:focus:hover {
-	background-color: transparent;
-}
-
-.navbar .dropdown-menu .dropdown-item.active,
-.navbar .dropdown-menu .dropdown-item.active:focus,
-.navbar .dropdown-menu .dropdown-item.active:hover {
-	background-color: transparent;
-	color: #111;
-}
-
-.navbar .dropdown-menu .dropdown-item {
-	color: inherit;
-}
-
-/*
-* Below the expand breakpoint Bootstrap positions the dropdown menus statically inside the
-* vertical menu flow. Bootstrap 3 stripped their panel styling in that state, Bootstrap 5
-* keeps background, border and corner radius, so an opened submenu is drawn as a white box
-* on top of the navbar background. The panel is reset through the dropdown's own custom
-* properties, and the entries are indented by one level instead: navbar-nav sets a
-* horizontal padding of 0 on the nav-link, so the item padding alone creates the indent.
-*/
-@media(max-width: 767px){
-	.navbar .dropdown-menu {
-		--bs-dropdown-bg: transparent;
-		--bs-dropdown-border-width: 0;
-		--bs-dropdown-border-radius: 0;
-		--bs-dropdown-padding-y: 0;
-		--bs-dropdown-item-padding-x: 1em;
-		--bs-dropdown-link-hover-bg: transparent;
-		--bs-dropdown-link-active-bg: transparent;
+	@variant md {
+		@apply hidden;
 	}
 }
 
-.navbar .navbar-internet .nav-link {
-	text-transform: uppercase;
+.ui-navbar-toggler-icon {
+	@apply inline-block size-[1.5em] bg-center bg-no-repeat bg-size-[100%] align-middle;
+	background-image: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 30 30'%3e%3cpath stroke='%2371717a' stroke-linecap='round' stroke-miterlimit='10' stroke-width='2' d='M4 7h22M4 15h22M4 23h22'/%3e%3c/svg%3e");
 }
 
-.navbar .navbar-internet .person-profile-link {
-	display: block;
-	padding-top: 5px;
-	padding-bottom: 5px;
+.ui-navbar-collapse {
+	@apply grow basis-full items-center;
+
+	@variant md {
+		@apply flex! basis-auto;
+	}
 }
 
-.navbar .navbar-intranet .navbar-nav {
+.ui-navbar .navbar-internet {
+	@variant md {
+		@apply ml-auto flex-auto justify-end;
+	}
+}
+
+.ui-navbar .navbar-intranet {
+	@variant md {
+		@apply flex-[0_0_100%] justify-end;
+	}
+}
+
+.ui-navbar-nav {
+	@apply flex list-none flex-col pl-0;
+
+	@variant md {
+		@apply flex-row;
+	}
+}
+
+.ui-navbar .navbar-intranet .ui-navbar-nav {
 	font-size: 0.9em;
 }
 
-.navbar .navbar-intranet .nav-link {
-	font-weight: 500;
-	padding-top: 0.5em;
-	padding-bottom: 0.5em;
+.ui-navbar .ui-nav-link {
+	@apply block py-2 font-medium text-inherit no-underline transition-colors hover:text-zinc-950 focus:text-zinc-950;
+	@apply focus-visible:ring-3 focus-visible:ring-zinc-400/50 focus-visible:outline-none;
+
+	@variant md {
+		@apply px-2;
+	}
+}
+
+.ui-navbar .ui-nav-link.active {
+	@apply text-zinc-950;
+}
+
+.ui-navbar .navbar-internet .ui-nav-link {
+	@apply uppercase;
+}
+
+.ui-navbar .navbar-internet .person-profile-link {
+	@apply block py-[5px];
+}
+
+.ui-navbar .navbar-intranet .ui-nav-link {
+	@apply py-[0.5em];
+}
+
+/*
+* Below md the dropdown menus are positioned statically inside the vertical menu flow. Their
+* panel styling is reset there, so that an opened submenu is not drawn as a white box on top
+* of the navbar background, and the entries are indented by one level instead.
+*/
+.ui-navbar-nav .ui-dropdown-menu {
+	@apply static mt-0.5;
+
+	@variant max-md {
+		@apply rounded-none border-0 bg-transparent p-0 shadow-none;
+	}
+
+	@variant md {
+		@apply absolute top-full left-0;
+	}
+}
+
+.ui-navbar .ui-dropdown-item {
+	@apply text-inherit;
+
+	@variant max-md {
+		@apply rounded-none px-[1em] hover:bg-transparent focus:bg-transparent;
+	}
+}
+
+.ui-navbar .ui-dropdown-item.active {
+	@apply bg-transparent text-zinc-950;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.ui-navbar,
+	.ui-navbar a,
+	.ui-nav-link {
+		transition: none;
+	}
 }

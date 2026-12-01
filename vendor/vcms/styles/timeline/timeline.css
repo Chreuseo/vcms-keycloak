@@ -146,16 +146,16 @@
 	float: left;
 }
 
-.timeline > .timeline-body > .timeline-event > .timeline-panel .card-header {
+.timeline > .timeline-body > .timeline-event > .timeline-panel .ui-card-header {
 	background-color: transparent;
 	border-color: transparent;
 }
 
-.timeline > .timeline-body > .timeline-event > .timeline-panel .card-body {
+.timeline > .timeline-body > .timeline-event > .timeline-panel .ui-card-body {
 	padding: 0 1em 1em 1em;
 }
 
-@media (max-width: 991px) {
+@variant max-lg {
   .timeline > .timeline-divider:before {
     left: 40px;
   }

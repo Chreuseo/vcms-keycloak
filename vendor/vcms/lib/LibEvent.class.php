@@ -23,32 +23,28 @@ use PDO;
 
 class LibEvent
 {
-    public function getEventUrl($id)
+    public static function getEventUrl(int|string|null $id): string
     {
-        global $libGlobal;
-
-        return $libGlobal->getSiteUrl(). '/index.php?pid=event&id=' .$id;
+        return LibGlobal::getSiteUrl() . '/index.php?pid=event&id=' . $id;
     }
 
-    public function getShareTitle($id)
+    public static function getShareTitle(int|string|null $id): string
     {
-        global $libConfig, $libDb, $libTime;
-
-        $stmt = $libDb->prepare('SELECT id, datum, titel FROM base_veranstaltung WHERE id=:id');
+        $stmt = LibDb::prepare('SELECT id, datum, titel FROM base_veranstaltung WHERE id=:id');
         $stmt->bindValue(':id', $id, PDO::PARAM_INT);
         $stmt->execute();
 
         $row = $stmt->fetch(PDO::FETCH_ASSOC);
 
         if (!is_array($row)) {
-            return $libConfig->verbindungName;
+            return LibSystemConfig::get()->verbindungName;
         }
 
-        $result = $libConfig->verbindungName. ' - ' .$row['titel']. ' am ' .$libTime->formatDateString($row['datum']);
+        $result = LibSystemConfig::get()->verbindungName . ' - ' . $row['titel'] . ' am ' . LibTime::formatDateString(LibValue::text($row['datum']));
         return $result;
     }
 
-    public function getStatusString($status)
+    public static function getStatusString(?string $status): string
     {
         $result = '';
 
@@ -69,112 +65,94 @@ class LibEvent
         return $result;
     }
 
-    public function getTitle($id)
+    public static function getTitle(int|string|null $id): ?string
     {
-        global $libDb;
-
-        $stmt = $libDb->prepare('SELECT id, datum, titel FROM base_veranstaltung WHERE id=:id');
+        $stmt = LibDb::prepare('SELECT id, datum, titel FROM base_veranstaltung WHERE id=:id');
         $stmt->bindValue(':id', $id, PDO::PARAM_INT);
         $stmt->execute();
-        $stmt->bindColumn('titel', $title);
-        $stmt->fetch();
-
-        return $title;
+        return LibValue::text(LibDb::fetchValue($stmt, 'titel'));
     }
 
-    public function hasBannedTitle($id)
+    public static function hasBannedTitle(int|string|null $id): bool
     {
-        global $libDb, $libGenericStorage;
-
-        $bannedTitlesString = (string) $libGenericStorage->loadValue('base_core', 'event_banned_titles');
+        $bannedTitlesString = (string) LibGenericStorage::loadValue('base_core', 'event_banned_titles');
         $bannedTitles = explode(',', $bannedTitlesString);
         $bannedTitlesCleaned = [];
 
         foreach ($bannedTitles as $bannedTitle) {
-            $bannedTitlesCleaned[] = strtolower(trim($bannedTitle));
+            $bannedTitlesCleaned[] = mb_strtolower(trim($bannedTitle));
         }
 
-        $title = $this->getTitle($id);
-        $titleCleaned = strtolower(trim((string) $title));
+        $title = self::getTitle($id);
+        $titleCleaned = mb_strtolower(trim((string) $title));
         $result = in_array($titleCleaned, $bannedTitlesCleaned);
         return $result;
     }
 
-    public function isFacebookEvent($row)
+    /*
+    * A button that shares the event with the share dialog of the browser or the operating system
+    * (Web Share API) and otherwise copies its link. No data reaches a social network before the
+    * visitor picks a target; see screen.js.
+    */
+    public static function printShareButton(int|string|null $id): void
     {
-        global $libGenericStorage;
-
-        $facebookAppid = $libGenericStorage->loadValue('base_core', 'facebook_appid');
-        $facebookSecretKey = $libGenericStorage->loadValue('base_core', 'facebook_secret_key');
-
-        $result = isset($row['fb_eventid']) && is_numeric($row['fb_eventid'])
-            && ini_get('allow_url_fopen') && $facebookAppid != '' && $facebookSecretKey != '';
-        return $result;
+        echo LibString::getShareButton(self::getEventUrl($id), self::getShareTitle($id)) . ' ';
     }
 
-    public function printFacebookShareButton($id)
+    /*
+    * Kept for modules of an older version: the separate links to Facebook, X and WhatsApp are
+    * replaced by the share button, which the Facebook method prints and the others leave out
+    */
+    public static function printFacebookShareButton(int|string|null $id): void
     {
-        $url = $this->getEventUrl($id);
-        $title = $this->getShareTitle($id);
-
-        echo '<a href="http://www.facebook.com/share.php?u=' .rawurlencode($url). '&amp;title=' .rawurlencode($title). '" rel="nofollow">';
-        echo '<i class="fa fa-facebook-official fa-lg hvr-pop" aria-hidden="true"></i>';
-        echo '</a> ';
+        self::printShareButton($id);
     }
 
-    public function printTwitterShareButton($id)
+    public static function printTwitterShareButton(int|string|null $id): void {}
+
+    public static function printWhatsAppShareButton(int|string|null $id): void {}
+
+    /**
+     * @param array<string, int|float|string|null> $row
+     * @return array<mixed>
+     */
+    public static function getEventSchema(array $row): array
     {
-        $url = $this->getEventUrl($id);
-        $title = $this->getShareTitle($id);
-
-        echo '<a href="http://twitter.com/share?url=' .rawurlencode($url). '&amp;text=' .rawurlencode($title). '" rel="nofollow">';
-        echo '<i class="fa fa-twitter-square fa-lg hvr-pop" aria-hidden="true"></i>';
-        echo '</a> ';
-    }
-
-    public function printWhatsAppShareButton($id)
-    {
-        $url = $this->getEventUrl($id);
-        $title = $this->getShareTitle($id);
-
-        echo '<a href="whatsapp://send?text=' .rawurlencode($title. ' ' .$url). '" rel="nofollow">';
-        echo '<i class="fa fa-whatsapp fa-lg hvr-pop" aria-hidden="true"></i>';
-        echo '</a> ';
-    }
-
-    public function getEventSchema($row)
-    {
-        global $libGlobal, $libTime;
-
         $result = [];
 
-        $result['@context'] = 'http://schema.org';
+        $result['@context'] = 'https://schema.org';
         $result['@type'] = 'SocialEvent';
         $result['name'] = $row['titel'];
-        $result['url'] = $this->getEventUrl($row['id']);
+        $result['url'] = self::getEventUrl(LibValue::id($row['id']));
 
         if ($row['beschreibung'] != '') {
             $result['description'] = $row['beschreibung'];
         }
 
-        $result['startDate'] = $libTime->formatUtcString($row['datum']);
+        $result['startDate'] = LibTime::formatUtcString(LibValue::text($row['datum']));
 
         if ($row['datum_ende'] != '') {
-            $result['endDate'] = $libTime->formatUtcString($row['datum_ende']);
+            $result['endDate'] = LibTime::formatUtcString(LibValue::text($row['datum_ende']));
         }
 
-        $address = [];
-        $address['@type'] = 'Place';
+        $result['eventAttendanceMode'] = 'https://schema.org/OfflineEventAttendanceMode';
 
+        $location = [];
+        $location['@type'] = 'Place';
+
+        // The location is free text; without one the event takes place at the house of the association
         if ($row['ort'] != '') {
-            $address['name'] = $row['ort'];
-            $address['address'] = $row['ort'];
+            $location['name'] = $row['ort'];
+            $location['address'] = $row['ort'];
         } else {
-            $address['name'] = 'a.d.H.';
-            $address['address'] = 'a.d.H.';
+            $location['name'] = LibSystemConfig::get()->verbindungName;
+            $location['address'] = LibAssociation::getAddressSchema();
         }
 
-        $result['location'] = $address;
+        $result['location'] = $location;
+
+        // The organization node is printed by the header of every public page
+        $result['organizer'] = ['@id' => LibAssociation::getAssociationSchemaId()];
 
         return $result;
     }

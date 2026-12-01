@@ -17,22 +17,27 @@ You should have received a copy of the GNU General Public License
 along with VCMS. If not, see <http://www.gnu.org/licenses/>.
 */
 
-if (!is_object($libGlobal) || !$libAuth->isLoggedin()) {
+use vcms\LibAuth;
+use vcms\LibMessages;
+use vcms\LibString;
+use vcms\LibValue;
+
+if (!defined('VCMS') || !LibAuth::isLoggedin()) {
     exit();
 }
 
-
 echo '<h1>Stammbaum</h1>';
 
-echo $libString->getErrorBoxText();
-echo $libString->getNotificationBoxText();
+echo LibMessages::getErrorBoxText();
+echo LibMessages::getNotificationBoxText();
 
-echo '<p class="mb-4">Mitglieder der <span style="color:#0000FF">Aktivitas sind blau</span> gekennzeichnet, AHAH schwarz, <span style="color:#660000">verstorbene BbBb braun</span>, <span style="color:#C0C0C0">ausgetretene grau</span> und weitere <span style="color:#669933">grün</span>. Das im vorherigen Menü angewählte Mitglied ist <span style="background-color:red">rot</span> hinterlegt.</p>';
+echo '<p>Mitglieder der <span class="text-[#0000ff]">Aktivitas sind blau</span> gekennzeichnet, AHAH schwarz, <span class="text-[#660000]">verstorbene BbBb braun</span>, <span class="text-[#c0c0c0]">ausgetretene grau</span> und weitere <span class="text-[#669933]">grün</span>. Das im vorherigen Menü angewählte Mitglied ist <span class="bg-[#ff0000]">rot</span> hinterlegt.</p>';
 
-if (isset($_GET['mitgliedid']) && is_numeric($_GET['mitgliedid'])) {
+if (isset($_GET['mitgliedid']) && LibString::isDigits($_GET['mitgliedid'])) {
     $person = new \vcms\genealogy\LibGenealogyElement($_GET['mitgliedid'], $_GET['mitgliedid']);
     $root = $person->searchFirstLeibvater();
-    $genealogy = new \vcms\genealogy\LibGenealogy($root, '0', $_GET['mitgliedid']);
+    $genealogy = new \vcms\genealogy\LibGenealogy($root, 0, LibValue::id($_GET['mitgliedid']));
 
-    echo $genealogy->getString();
+    // The tree is inline content with line breaks, a flex item of its own
+    echo '<div>' . $genealogy->getString() . '</div>';
 }

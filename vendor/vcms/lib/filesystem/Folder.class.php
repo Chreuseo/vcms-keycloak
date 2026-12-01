@@ -21,11 +21,12 @@ namespace vcms\filesystem;
 
 class Folder extends FolderElement
 {
-    public $isOfficeRootFolder = false;
-    public $isOpen = false;
-    public $nestedFolderElements = [];
+    public bool $isOfficeRootFolder = false;
+    public bool $isOpen = false;
+    /** @var array<int|string, FolderElement> Keyed by hash */
+    public array $nestedFolderElements = [];
 
-    public function __construct($nestingFolder, $name, $fileSystemFileName)
+    public function __construct(\vcms\filesystem\Folder|string|null $nestingFolder, ?string $name, ?string $fileSystemFileName)
     {
         parent::__construct($nestingFolder, $name, $fileSystemFileName);
 
@@ -41,150 +42,187 @@ class Folder extends FolderElement
             $this->owningOffice = $nestingFolder->owningOffice;
         }
 
-        if (isset($_SESSION['openFolders']) && is_array($_SESSION['openFolders'])) {
-            if (isset($_SESSION['openFolders'][$this->getHash()]) && $_SESSION['openFolders'][$this->getHash()] == 1) {
-                $this->isOpen = true;
-            }
+        $openFolders = $_SESSION['openFolders'] ?? null;
+
+        if (is_array($openFolders) && ($openFolders[$this->getHash()] ?? null) == 1) {
+            $this->isOpen = true;
         }
 
         $this->scanFileSystem();
     }
 
-    public function friend_addFolderElement($folderElement)
+    public function friend_addFolderElement(\vcms\filesystem\FolderElement $element): void
     {
-        $this->nestedFolderElements[$folderElement->getHash()] = $folderElement;
+        $this->nestedFolderElements[$element->getHash()] = $element;
     }
 
-    public function friend_removeFolderElement($folderElement)
+    public function friend_removeFolderElement(\vcms\filesystem\FolderElement $element): void
     {
         foreach ($this->nestedFolderElements as $key => $value) {
-            if ($value == $folderElement) {
+            if ($value == $element) {
                 unset($this->nestedFolderElements[$key]);
             }
         }
     }
 
-    public function getNestedFolderElements()
+    /** @return array<int|string, FolderElement> */
+    public function getNestedFolderElements(): array
     {
         return $this->nestedFolderElements;
     }
 
-    public function getNestedFolderElementsRec()
+    /** @return array<int|string, FolderElement> */
+    public function getNestedFolderElementsRec(): array
     {
         $array = $this->getNestedFolderElements();
 
-        foreach ($this->getNestedFolderElements() as $folderElement) {
-            if ($folderElement->type == 1) {
-                $array = array_merge($array, $folderElement->getNestedFolderElementsRec());
+        foreach ($this->getNestedFolderElements() as $element) {
+            if ($element->type == 1 && $element instanceof Folder) {
+                $array = array_merge($array, $element->getNestedFolderElementsRec());
             }
         }
 
         return $array;
     }
 
-    public function getNestedFolders()
+    /**
+     * @return list<Folder>
+     */
+    public function getNestedFolders(): array
     {
         $array = [];
 
-        foreach ($this->getNestedFolderElements() as $folderElement) {
-            if ($folderElement->type == 1) {
-                $array[] = $folderElement;
+        foreach ($this->getNestedFolderElements() as $element) {
+            if ($element->type == 1 && $element instanceof Folder) {
+                $array[] = $element;
             }
         }
 
         return $array;
     }
 
-    public function getNestedFoldersRec()
+    /**
+     * @return list<Folder>
+     */
+    public function getNestedFoldersRec(): array
     {
         $array = $this->getNestedFolders();
 
-        foreach ($this->getNestedFolders() as $folderElement) {
-            if ($folderElement->type == 1) {
-                $array = array_merge($array, $folderElement->getNestedFoldersRec());
+        foreach ($this->getNestedFolders() as $folder) {
+            if ($folder->type == 1) {
+                $array = array_merge($array, $folder->getNestedFoldersRec());
             }
         }
 
         return $array;
     }
 
-    public function getSize()
+    public function getSize(): int|float
     {
         $size = 0;
 
-        foreach ($this->getNestedFolderElements() as $folderElement) {
-            $size = $size + $folderElement->getSize();
+        foreach ($this->getNestedFolderElements() as $element) {
+            if ($element instanceof File || $element instanceof Folder) {
+                $size = $size + $element->getSize();
+            }
         }
 
         return $size;
     }
 
-    public function getHashMap()
+    /**
+     * @return array<int|string, FolderElement>
+     */
+    public function getHashMap(): array
     {
         $array = [];
 
-        foreach ($this->getNestedFolderElementsRec() as $folderElement) {
-            $array[$folderElement->getHash()] = $folderElement;
+        foreach ($this->getNestedFolderElementsRec() as $element) {
+            $array[$element->getHash()] = $element;
         }
 
         return $array;
     }
 
-    public function addFolder($folderName)
+    public function addFolder(?string $name): void
     {
-        $folderName = trim(preg_replace("/[^a-zA-Z0-9äöüÄÖÜß]/", ' ', (string) $folderName));
+        $name = trim(preg_replace('/[^a-zA-Z0-9äöüÄÖÜß]/', ' ', (string) $name) ?? '');
 
-        if ($folderName != '') {
-            @mkdir($this->getFileSystemPath() . '/' . $folderName);
-            $folderElement = new Folder($this, $folderName, $folderName);
+        if ($name != '') {
+            @mkdir($this->getFileSystemPath() . '/' . $name);
+            $folder = new Folder($this, $name, $name);
         }
     }
 
-    public function addFile($tmpFileSystemName, $name, $groupArray)
+    /** @param array<mixed>|null $groups */
+    public function addFile(?string $tmpFileSystemName, ?string $name, ?array $groups): bool
     {
-        $name = trim(preg_replace("/[^a-zA-Z0-9\s\.äöüÄÖÜß]/", ' ', (string) $name));
-        $name = preg_replace("/[\s]+/", ' ', $name);
+        if ($tmpFileSystemName === null) {
+            return false;
+        }
+
+        $name = trim(preg_replace("/[^a-zA-Z0-9\s\.äöüÄÖÜß]/", ' ', (string) $name) ?? '');
+        $name = preg_replace("/[\s]+/", ' ', $name) ?? '';
+        // Trailing dots and spaces would hide the real extension, e.g. x.php.
+        $name = rtrim($name, '. ');
 
         if (strlen($name) > 0) {
-            //block critical file types (e.g. executable web content) from being uploaded
-            $extension = strtolower(pathinfo($name, PATHINFO_EXTENSION));
+            // Block critical file types (e.g. executable web content) from being uploaded.
+            // Every dot-separated segment is checked, because web servers may execute
+            // multi-extension files such as x.php.jpg.
             $blockedExtensions = [
-                'php', 'php3', 'php4', 'php5', 'php7', 'phtml', 'pht', 'phar',
+                'php', 'php3', 'php4', 'php5', 'php6', 'php7', 'php8', 'phps', 'phtml', 'pht', 'phar',
                 'htaccess', 'cgi', 'pl', 'py', 'sh', 'asp', 'aspx', 'jsp',
-                'exe', 'com', 'bat', 'cmd', 'js', 'html', 'htm', 'svg'
+                'exe', 'com', 'bat', 'cmd', 'js', 'mjs', 'html', 'htm', 'xhtml', 'xht',
+                'shtml', 'shtm', 'stm', 'svg', 'svgz', 'xml', 'xsl', 'xslt',
             ];
 
-            if (in_array($extension, $blockedExtensions)) {
+            $segments = explode('.', strtolower($name));
+            array_shift($segments);
+
+            foreach ($segments as $segment) {
+                if (in_array(trim($segment), $blockedExtensions)) {
+                    return false;
+                }
+            }
+
+            $metaFileSystemName = $this->getMetaFileSystemName($name, $groups);
+            $folderPath = $this->getFileSystemPath();
+            $targetPath = $folderPath . '/' . $metaFileSystemName;
+
+            // The target must stay inside this folder
+            if (basename($targetPath) !== $metaFileSystemName || realpath(dirname($targetPath)) !== realpath($folderPath)) {
                 return false;
             }
 
-            $metaFileSystemName = $this->getMetaFileSystemName($name, $groupArray);
-            //copy($tmpFileSystemName, $this->getFileSystemPath() . '/' .$metaFileSystemName);
-            return move_uploaded_file($tmpFileSystemName, $this->getFileSystemPath(). '/' .$metaFileSystemName);
+            return move_uploaded_file($tmpFileSystemName, $targetPath);
         }
 
         return false;
     }
 
-    public function delete()
+    public function delete(): void
     {
         if ($this->isDeleteable() && @rmdir($this->getFileSystemPath())) {
-            $this->nestingFolder->friend_removeFolderElement($this);
-            $this->nestingFolder = '';
+            if ($this->nestingFolder instanceof Folder) {
+                $this->nestingFolder->friend_removeFolderElement($this);
+            }
+
+            $this->nestingFolder = null;
         }
     }
 
-    public function hasNestedFolderElements()
+    public function hasNestedFolderElements(): bool
     {
         return count($this->nestedFolderElements) > 0;
     }
 
-    public function isOfficeRootFolder()
+    public function isOfficeRootFolder(): bool
     {
         return $this->isOfficeRootFolder;
     }
 
-    public function isDeleteable()
+    public function isDeleteable(): bool
     {
         if ($this->isOfficeRootFolder) {
             return false;
@@ -197,11 +235,7 @@ class Folder extends FolderElement
         return true;
     }
 
-    /*
-    * initial helper
-    */
-
-    public function scanFileSystem()
+    public function scanFileSystem(): void
     {
         $files = @scandir($this->getFileSystemPath());
 
@@ -220,13 +254,13 @@ class Folder extends FolderElement
         sort($fileArray);
 
         foreach ($fileArray as $file) {
-            $folderElementString = $this->getFileSystemPath(). '/' .$file;
+            $path = $this->getFileSystemPath() . '/' . $file;
 
-            if (is_file($folderElementString)) {
-                $folderElement = new File($this, $file);
-            } elseif (is_dir($folderElementString)) {
-                $folderName = $file;
-                $folderElement = new Folder($this, $folderName, $file);
+            if (is_file($path)) {
+                $element = new File($this, $file);
+            } elseif (is_dir($path)) {
+                $name = $file;
+                $element = new Folder($this, $name, $file);
             }
         }
     }

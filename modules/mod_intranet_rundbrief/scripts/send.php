@@ -17,22 +17,29 @@ You should have received a copy of the GNU General Public License
 along with VCMS. If not, see <http://www.gnu.org/licenses/>.
 */
 
-if (!is_object($libGlobal) || !$libAuth->isLoggedin()) {
+use vcms\LibAssociation;
+use vcms\LibAuth;
+use vcms\LibDb;
+use vcms\LibMail;
+use vcms\LibMessages;
+use vcms\LibPerson;
+use vcms\LibString;
+use vcms\LibSystemConfig;
+use vcms\LibValue;
+
+if (!defined('VCMS') || !LibAuth::isLoggedin()) {
     exit();
 }
 
-
 echo '<h1>Versand der Nachricht</h1>';
 
-$stmt = $libDb->prepare('SELECT email FROM base_person WHERE id=:id');
-$stmt->bindValue(':id', $libAuth->getId(), PDO::PARAM_INT);
+$stmt = LibDb::prepare('SELECT email FROM base_person WHERE id=:id');
+$stmt->bindValue(':id', LibAuth::getId(), PDO::PARAM_INT);
 $stmt->execute();
-$stmt->bindColumn('email', $email);
-$stmt->fetch();
-
+$email = LibDb::fetchValue($stmt, 'email');
 
 if (!isset($_POST['message']) || $_POST['message'] == '' || !isset($_POST['subject'])) {
-    $libGlobal->errorTexts[] = 'Es wurde kein Nachrichtentext eingegeben.';
+    LibMessages::addError('Es wurde kein Nachrichtentext eingegeben.');
 } else {
     $subjectGroups = [];
 
@@ -69,37 +76,30 @@ if (!isset($_POST['message']) || $_POST['message'] == '' || !isset($_POST['subje
     }
 
     if (count($subjectGroups) == 0) {
-        $libGlobal->errorTexts[] = 'Es wurde keine Adressatengruppe ausgewählt.';
+        LibMessages::addError('Es wurde keine Adressatengruppe ausgewählt.');
     }
 
-    $subjectGroupsString = '[' .implode(', ', $subjectGroups). '] ';
+    $subjectGroupsString = '[' . implode(', ', $subjectGroups) . '] ';
     $subjectRegionsString = '';
 
     if (isset($_POST['region']) && $_POST['region'] != '' && $_POST['region'] != 'NULL') {
-        $stmt = $libDb->prepare('SELECT bezeichnung FROM base_region WHERE id=:id');
+        $stmt = LibDb::prepare('SELECT bezeichnung FROM base_region WHERE id=:id');
         $stmt->bindValue(':id', $_POST['region'], PDO::PARAM_INT);
         $stmt->execute();
-        $stmt->bindColumn('bezeichnung', $region);
-        $stmt->fetch();
+        $region = LibDb::fetchValue($stmt, 'bezeichnung');
 
         if ($region != '') {
-            $subjectRegionsString = '[' .$region. '] ';
+            $subjectRegionsString = '[' . $region . '] ';
         }
     }
 
-    /*
-    * build subject
-    */
-    $subject = '[' .$libConfig->verbindungName. '] ' .$subjectGroupsString . $subjectRegionsString . $_POST['subject'];
+    $subject = '[' . LibSystemConfig::get()->verbindungName . '] ' . $subjectGroupsString . $subjectRegionsString . LibValue::string($_POST['subject']);
+
+    echo '<p>' . LibString::protectXss($subject) . '</p>';
+    echo '<p>' . nl2br(LibString::protectXss($_POST['message'])) . '</p>';
 
     /*
-    * start output
-    */
-    echo '<p class="mb-4">' .$libString->protectXss($subject). '</p>';
-    echo '<p class="mb-4">' .nl2br($libString->protectXss($_POST['message'])). '</p>';
-
-    /*
-    * build and send mail
+    * Collect the recipients and send the mails
     */
     $sqlGroups = [];
 
@@ -135,31 +135,28 @@ if (!isset($_POST['message']) || $_POST['message'] == '' || !isset($_POST['subje
         $sqlGroups[] = "(gruppe='G' OR gruppe='W')";
     }
 
-    $sqlGroupsString = ' AND ('.implode(' OR ', $sqlGroups).') ';
+    $sqlGroupsString = ' AND (' . implode(' OR ', $sqlGroups) . ') ';
 
-    //evaluate regional restrictions
     $regionString = '';
 
     if (isset($_POST['region']) && $_POST['region'] != '' && $_POST['region'] != 'NULL') {
-        $regionString = " AND (region1=:region OR region2=:region) ";
+        $regionString = ' AND (region1=:region OR region2=:region) ';
     }
 
-    //build array of receivers
-    $recipientsArray = [];
+    $recipients = [];
 
-    //add receivers
-    $sql = "SELECT anrede, titel, rang, vorname, praefix, name, suffix, email FROM base_person, mod_rundbrief_empfaenger WHERE base_person.id = mod_rundbrief_empfaenger.id AND email != '' AND email IS NOT NULL AND empfaenger=1 ".$regionString.$sqlGroupsString ." AND gruppe != 'X' AND gruppe != 'T' AND gruppe != 'V' ORDER BY name";
-    $stmt = $libDb->prepare($sql);
+    $sql = "SELECT anrede, titel, rang, vorname, praefix, name, suffix, email FROM base_person, mod_rundbrief_empfaenger WHERE base_person.id = mod_rundbrief_empfaenger.id AND email != '' AND email IS NOT NULL AND empfaenger=1 " . $regionString . $sqlGroupsString . " AND gruppe != 'X' AND gruppe != 'T' AND gruppe != 'V' ORDER BY name";
+    $stmt = LibDb::prepare($sql);
 
     if ($regionString != '') {
         $stmt->bindValue(':region', $_POST['region'], PDO::PARAM_INT);
     }
 
     if (isset($_POST['residents']) && $_POST['residents'] == 'on') {
-        $streetNormalized = $libString->normalizeStreet($libConfig->verbindungStrasse);
+        $street = LibString::normalizeStreet(LibSystemConfig::get()->verbindungStrasse);
 
-        $stmt->bindValue(':plz', $libConfig->verbindungPlz);
-        $stmt->bindValue(':street', '%' .$streetNormalized. '%');
+        $stmt->bindValue(':plz', LibSystemConfig::get()->verbindungPlz);
+        $stmt->bindValue(':street', '%' . $street . '%');
     }
 
     $stmt->execute();
@@ -167,112 +164,108 @@ if (!isset($_POST['message']) || $_POST['message'] == '' || !isset($_POST['subje
     $i = 0;
 
     while ($row = $stmt->fetch(PDO::FETCH_ASSOC)) {
-        $recipientsArray[$i][0] = $row['email'];
-        $recipientsArray[$i][1] = $libPerson->formatNameString($row['anrede'], $row['titel'], $row['rang'], $row['vorname'], $row['praefix'], $row['name'], $row['suffix'], 0);
+        $recipients[$i][0] = $row['email'];
+        $recipients[$i][1] = LibPerson::formatNameString(LibValue::text($row['anrede']), LibValue::text($row['titel']), LibValue::text($row['rang']), LibValue::text($row['vorname']), LibValue::text($row['praefix']), LibValue::text($row['name']), LibValue::text($row['suffix']), 0);
         $i++;
     }
 
-    //add Fuchsmajor
+    // Copy the Fuchsmajores on mails to the Füchse unless the Burschen receive them anyway
     if (isset($_POST['fuchsia']) && $_POST['fuchsia'] == 'on' && (!isset($_POST['burschen']) || $_POST['burschen'] != 'on')) {
-        $board = $libAssociation->getContactableActiveBoardIds();
+        $board = LibAssociation::getContactableActiveBoardIds();
 
-        $stmt = $libDb->prepare("SELECT anrede, titel, rang, vorname, praefix, name, suffix, email FROM base_person, mod_rundbrief_empfaenger WHERE (base_person.id = :fuchsmajor OR base_person.id = :fuchsmajor2) AND base_person.id = mod_rundbrief_empfaenger.id AND gruppe != 'X' AND gruppe != 'T' AND gruppe != 'V' AND empfaenger=1");
+        $stmt = LibDb::prepare("SELECT anrede, titel, rang, vorname, praefix, name, suffix, email FROM base_person, mod_rundbrief_empfaenger WHERE (base_person.id = :fuchsmajor OR base_person.id = :fuchsmajor2) AND base_person.id = mod_rundbrief_empfaenger.id AND gruppe != 'X' AND gruppe != 'T' AND gruppe != 'V' AND empfaenger=1");
         $stmt->bindValue(':fuchsmajor', $board['fuchsmajor'], PDO::PARAM_INT);
         $stmt->bindValue(':fuchsmajor2', $board['fuchsmajor2'], PDO::PARAM_INT);
         $stmt->execute();
 
         while ($row = $stmt->fetch(PDO::FETCH_ASSOC)) {
             if ($row['email'] != '') {
-                $recipientsArray[$i][0] = $row['email'];
-                $recipientsArray[$i][1] = $libPerson->formatNameString($row['anrede'], $row['titel'], $row['rang'], $row['vorname'], $row['praefix'], $row['name'], $row['suffix'], 0);
+                $recipients[$i][0] = $row['email'];
+                $recipients[$i][1] = LibPerson::formatNameString(LibValue::text($row['anrede']), LibValue::text($row['titel']), LibValue::text($row['rang']), LibValue::text($row['vorname']), LibValue::text($row['praefix']), LibValue::text($row['name']), LibValue::text($row['suffix']), 0);
                 $i++;
             }
         }
     }
 
-    //attachement
-    $attachementFile = '';
-    $attachementName = '';
+    $file = '';
+    $filename = '';
 
-    if (isset($_FILES['anhang']) && isset($_FILES['anhang']['tmp_name']) && isset($_FILES['anhang']['name'])) {
-        $attachementFile = $_FILES['anhang']['tmp_name'];
-        $attachementName = $_FILES['anhang']['name'];
+    $upload = LibValue::array($_FILES['attachment'] ?? null);
+
+    if (isset($upload['tmp_name']) && isset($upload['name'])) {
+        $file = LibValue::string($upload['tmp_name']);
+        $filename = LibValue::string($upload['name']);
     }
 
     $recipientsPerMail = 15;
-    $numberOfMails = ceil(count($recipientsArray) / $recipientsPerMail);
+    $count = ceil(count($recipients) / $recipientsPerMail);
 
-    for ($j = 0; $j < $numberOfMails; $j++) {
-        $mailNumber = $j + 1;
-        $subRecipientsArray = array_slice($recipientsArray, $j * $recipientsPerMail, $recipientsPerMail);
+    for ($j = 0; $j < $count; $j++) {
+        $number = $j + 1;
+        $batch = array_slice($recipients, $j * $recipientsPerMail, $recipientsPerMail);
 
         echo '<hr />';
-        echo '<p class="mb-4">Sende E-Mail ' .$mailNumber;
+        echo '<p>Sende E-Mail ' . $number;
 
-        if (is_file($attachementFile)) {
+        if (is_file($file)) {
             echo ' mit Anhang';
         }
 
         echo ' an:</p>';
-        echo '<p class="mb-4">';
+        echo '<p>';
 
-        foreach ($subRecipientsArray as $recipient) {
-            echo $libString->protectXSS($recipient[1]). ' &lt;' .$libString->protectXSS($recipient[0]). '&gt;<br />';
+        foreach ($batch as $recipient) {
+            echo LibString::protectXSS($recipient[1]) . ' &lt;' . LibString::protectXSS($recipient[0]) . '&gt;<br />';
         }
 
         echo '</p>';
 
         sendMail(
-            $libPerson->formatNameString($libAuth->getSalutation(), $libAuth->getTitle(), '', $libAuth->getFirstName(), $libAuth->getPrefix(), $libAuth->getLastName(), $libAuth->getSuffix(), 4),
+            LibPerson::formatNameString(LibAuth::getSalutation(), LibAuth::getTitle(), '', LibAuth::getFirstName(), LibAuth::getPrefix(), LibAuth::getLastName(), LibAuth::getSuffix(), 4),
             $subject,
-            $email,
-            $_POST['message'],
-            $subRecipientsArray,
-            $attachementFile,
-            $attachementName
+            LibValue::text($email),
+            LibValue::text($_POST['message']),
+            $batch,
+            $file,
+            $filename,
         );
     }
 }
 
-echo $libString->getErrorBoxText();
-echo $libString->getNotificationBoxText();
+echo LibMessages::getErrorBoxText();
+echo LibMessages::getNotificationBoxText();
 
-
-function sendMail($fromName, $subject, $replyEmail, $message, $recipientsArray, $attachementFile, $attachementName)
+/** @param array<int, array{0: int|float|string|null, 1: string}> $recipients */
+function sendMail(?string $fromName, ?string $subject, ?string $replyEmail, ?string $message, array $recipients, ?string $file, ?string $filename): void
 {
-    global $libAuth, $libMail;
+    $mail = LibMail::createPHPMailer($fromName);
 
-    $mail = $libMail->createPHPMailer($fromName);
-
-    $mail->Subject = $subject;
+    $mail->Subject = (string) $subject;
     $mail->isHTML(false);
-    $mail->addReplyTo($replyEmail);
-    $mail->Body = stripslashes($message);
+    $mail->addReplyTo((string) $replyEmail);
+    $mail->Body = stripslashes((string) $message);
 
-    if (!isOnBoard($libAuth->getOffices())) {
-        // low priority
+    if (!isOnBoard(LibAuth::getOffices())) {
+        // Lowest priority for mails from members outside the board
         $mail->Priority = 5;
     }
 
-    foreach ($recipientsArray as $recipient) {
-        $mail->addBCC($recipient[0]);
+    foreach ($recipients as $recipient) {
+        $mail->addBCC(LibValue::string($recipient[0]));
     }
 
-    if (is_file($attachementFile)) {
-        $mail->addAttachment($attachementFile, $attachementName);
+    if ($file !== null && is_file($file)) {
+        $mail->addAttachment($file, (string) $filename);
     }
 
     if (!$mail->send()) {
-        echo '<p class="mb-4">Fehler beim Versand: ' .$mail->ErrorInfo. '</p>';
+        echo '<p>Fehler beim Versand: ' . LibString::protectXSS($mail->ErrorInfo) . '</p>';
     }
 }
 
-function isOnBoard($offices)
+/** @param list<string> $offices */
+function isOnBoard(array $offices): bool
 {
-    if (!is_array($offices)) {
-        return false;
-    }
-
     $boardOffices = ['senior', 'consenior', 'fuchsmajor', 'fuchsmajor2', 'scriptor', 'quaestor', 'jubelsenior', 'ahv_senior', 'ahv_consenior', 'ahv_keilbeauftragter', 'ahv_scriptor', 'ahv_quaestor'];
     $boardOfficesOfPerson = array_intersect($offices, $boardOffices);
 
